@@ -382,7 +382,7 @@ function achRequestsHtml(list){
 }
 function renderClients(filter){
   const f = (filter||'').toLowerCase().trim();
-  const scoped = isOwnerOrAdmin ? clients : clients.filter(c => c.artist.startsWith(currentUser.name));
+  const scoped = isOwnerOrAdmin ? clients : clients.filter(c => !String(c.artist||'').trim() || String(c.artist).startsWith(currentUser.name));
   const results = scoped.slice().sort((a, b) => String(a.name||'').localeCompare(String(b.name||''), 'id', { sensitivity:'base' })).filter(c => !f || (c.name+' '+c.pref.join(' ')+' '+c.note+' '+c.sharedNote+' '+c.artist+' '+(c.instagram||'')+' '+(c.area||'')+' '+(c.phone||'')+' '+(c.username||'')+' '+(c.sensitivity||'')).toLowerCase().includes(f));
   document.getElementById('clientResults').innerHTML = (f ? '' : achRequestsHtml(scoped)) + (results.length ? results.map(c => clientCardHtml(c, results.length === 1)).join('') : `<div class="card"><div style="font-size:12.5px; color:var(--muted);">No clients yet — add your first one below.</div></div>`);
 }
