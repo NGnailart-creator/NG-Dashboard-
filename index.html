@@ -3732,7 +3732,7 @@ async function loadReview(){
   list.innerHTML = '<div class="card" style="font-size:12px; color:var(--muted);">…</div>';
   const { data, error } = await sb.rpc('ngd_punctuality', { p_month: revMonthVal() });
   if (error){ list.innerHTML = `<div class="card" style="font-size:12px; color:#B0566A;">${esc(error.message)}</div>`; return; }
-  REV = data; drawReview();
+  REV = data; drawReview(); if (window.loadCiEval) loadCiEval();
 }
 function drawReview(){
   const list = document.getElementById('revList'), d = REV; if (!d) return;
@@ -3778,6 +3778,207 @@ function drawReview(){
       </div></div>`; }).join('');
 }
 document.addEventListener('change', e => { if (e.target.id === 'revMonth') loadReview(); });
+// ---------- TEAM CHECK-IN, CLOSING & CLIENT REMINDERS ----------
+const ct = (id, en) => currentLang === 'id' ? id : en;
+const ciHM = ts => ts ? new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) : '';
+const ciMin = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const CI_ARRIVE = [['studio','Studio bersih','Studio is clean'],['chair','Kursi bersih','Chair is clean'],['table','Meja bersih','Table is clean'],['tools','Alat sudah steril','Tools are sterilised'],['ac','AC nyala','AC is on'],['music','Musik nyala','Music is on'],['notes','Sudah cek catatan & referensi klien','Checked client notes & references'],['water','Air minum siap','Drinking water is ready']];
+const CI_CLOSE = [['tools_washed','Alat sudah dicuci','Tools are washed'],['ac_off','AC mati','AC is off'],['lights_off','Lampu mati','Lights are off'],['door_locked','Pintu dikunci','Door is locked']];
+const CI_IS_ARTIST = ['Senior artist','Junior artist'].includes(currentUser.role);
+let CI = null, CI_ASKED = false;
+function ciPos(){ return new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error(ct('HP ini tidak mendukung lokasi.', 'Location is not supported on this phone.')));
+  navigator.geolocation.getCurrentPosition(p => res(p.coords), e => rej(new Error(e.code === 1 ? ct('Izin lokasi ditolak. Izinkan lokasi untuk website ini di pengaturan browser, lalu coba lagi.', 'Location permission was denied. Allow location for this site in your browser settings, then try again.') : ct('Lokasi belum terbaca. Coba lagi sebentar lagi.', 'Could not read your location. Please try again.'))), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); }); }
+function ciSheet(html){
+  document.getElementById('ciSheet')?.remove();
+  const ov = document.createElement('div'); ov.id = 'ciSheet';
+  ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.45); z-index:95; display:flex; align-items:flex-end; justify-content:center;';
+  ov.innerHTML = `<div style="background:var(--bg,#fff); width:100%; max-width:520px; border-radius:20px 20px 0 0; padding:18px 18px 26px; max-height:88vh; overflow:auto;">${html}</div>`;
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-cix]')) ov.remove(); });
+  document.body.appendChild(ov); return ov;
+}
+const ciBox = (key, id, en) => `<label style="display:flex; gap:10px; align-items:center; padding:10px 2px; border-top:1px solid var(--hairline); font-size:13px; cursor:pointer;"><input type="checkbox" data-ciitem="${key}" style="width:20px; height:20px; accent-color:#111;"> ${ct(id, en)}</label>`;
+async function ciLoad(){
+  if (!CI_IS_ARTIST) return;
+  const { data, error } = await sb.rpc('ngd_checkin_status'); if (error) return;
+  CI = data; ciDraw();
+  if (CI.state === 'open' && !CI_ASKED && !document.getElementById('ciSheet')) { CI_ASKED = true; ciAsk(); }
+}
+function ciAsk(){
+  const p = CI.plan;
+  ciSheet(`<div class="eyebrow">Check-in</div><div class="title" style="font-size:20px; margin-top:4px;">${ct('Kamu sudah di studio?', 'Are you in the studio?')}</div>
+    <div style="font-size:12px; color:var(--muted); margin-top:6px;">${p.kind === 'training' ? ct(`Training jam ${ciMin(p.start_min)}. Check-in paling lambat ${ciHM(p.due_at)}.`, `Training at ${ciMin(p.start_min)}. Check in by ${ciHM(p.due_at)}.`) : ct(`Klien pertama jam ${ciMin(p.start_min)}. Standby paling lambat ${ciHM(p.due_at)}.`, `First client at ${ciMin(p.start_min)}. Be on standby by ${ciHM(p.due_at)}.`)}</div>
+    <button class="btn-primary tap" data-cigo style="width:100%; margin-top:16px; padding:12px;">${ct('Ya, check in sekarang', 'Yes, check in now')}</button>
+    <button class="btn-ghost tap" data-cix style="width:100%; margin-top:8px; padding:11px;">${ct('Belum', 'Not yet')}</button>`);
+}
+function ciChecklist(){
+  ciSheet(`<div class="eyebrow">Check-in</div><div class="title" style="font-size:18px; margin-top:4px;">${ct('Checklist standby', 'Standby checklist')}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin:4px 0 8px;">${ct('Centang semua, lalu check in. Lokasi HP akan dicek.', 'Tick everything, then check in. Your phone location will be checked.')}</div>
+    <div data-cilist>${CI_ARRIVE.map(([k, i, e]) => ciBox(k, i, e)).join('')}</div>
+    <div data-cimsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
+    <button class="btn-primary tap" data-cisend="arrive" style="width:100%; margin-top:10px; padding:12px;">${ct('Check in', 'Check in')}</button>`);
+}
+function ciCloseSheet(){
+  const team = (CI.team || []).map(t => `<button class="pill tap" data-cicloser="${t.id}" style="font-size:12px;">${esc(t.name)}</button>`).join('');
+  ciSheet(`<div class="eyebrow">Closing</div><div class="title" style="font-size:18px; margin-top:4px;">${ct('Siapa yang menutup studio hari ini?', 'Who is closing the studio today?')}</div>
+    <div class="row" style="gap:6px; margin-top:12px;"><button class="pill tap active" data-cimode="self" style="flex:1; font-size:12px;">${ct('Aku yang closing', "I'm closing")}</button><button class="pill tap" data-cimode="other" style="flex:1; font-size:12px;">${ct('Orang lain', 'Someone else')}</button></div>
+    <div data-ciself style="margin-top:10px;">${CI_CLOSE.map(([k, i, e]) => ciBox(k, i, e)).join('')}</div>
+    <div data-ciother style="display:none; margin-top:12px;"><div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">${ct('Yang closing:', 'Closing today:')}</div><div class="row" style="gap:6px; flex-wrap:wrap;">${team}</div></div>
+    <div data-cimsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
+    <button class="btn-primary tap" data-cisend="close" style="width:100%; margin-top:10px; padding:12px;">${ct('Simpan closing', 'Save closing')}</button>`);
+}
+function ciAppealSheet(d){
+  ciSheet(`<div class="eyebrow">${ct('Ajukan banding', 'Appeal')}</div><div class="title" style="font-size:18px; margin-top:4px;">${ct('Apa yang terjadi?', 'What happened?')}</div>
+    <div class="row" style="gap:6px; margin-top:12px;"><button class="pill tap" data-cikind="arrived_earlier" style="flex:1; font-size:11.5px;">${ct('Sudah sampai, telat check-in', 'I was here, checked in late')}</button><button class="pill tap" data-cikind="late" style="flex:1; font-size:11.5px;">${ct('Aku memang telat', 'I was late')}</button></div>
+    <div data-ciarr style="display:none; margin-top:10px;"><div style="font-size:11.5px; color:var(--muted);">${ct('Jam berapa kamu sampai?', 'What time did you arrive?')}</div><input type="time" data-citime style="margin-top:4px;"></div>
+    <textarea data-cireason placeholder="${ct('Jelaskan singkat…', 'A short explanation…')}" style="min-height:64px; margin-top:10px; font-size:12.5px;"></textarea>
+    <div data-cimsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
+    <button class="btn-primary tap" data-cisend="appeal" data-cid="${d}" style="width:100%; margin-top:10px; padding:12px;">${ct('Kirim ke owner', 'Send to owner')}</button>`);
+}
+function ciDraw(){
+  const home = document.getElementById('page-home'); if (!home || !CI) return;
+  let card = document.getElementById('ciCard');
+  if (CI.state === 'none') { card && card.remove(); return; }
+  if (!card) { home.insertAdjacentHTML('afterbegin', '<div class="card" id="ciCard"></div>'); card = document.getElementById('ciCard'); }
+  const p = CI.plan, a = CI.arrive, ap = CI.appeal;
+  const due = p.kind === 'training' ? ct(`Training ${ciMin(p.start_min)} · check in paling lambat ${ciHM(p.due_at)}`, `Training ${ciMin(p.start_min)} · check in by ${ciHM(p.due_at)}`) : ct(`Klien pertama ${ciMin(p.start_min)} · standby paling lambat ${ciHM(p.due_at)}`, `First client ${ciMin(p.start_min)} · standby by ${ciHM(p.due_at)}`);
+  let body = '';
+  if (CI.state === 'not_open') body = `<div style="font-size:12px; margin-top:4px;">${ct(`Check-in dibuka jam ${ciHM(p.open_at)}.`, `Check-in opens at ${ciHM(p.open_at)}.`)}</div>`;
+  else if (CI.state === 'open') body = `<button class="btn-primary tap" data-cigo style="width:100%; margin-top:10px; padding:11px;">${ct('Aku sudah di studio · Check in', "I'm in the studio · Check in")}</button><div style="font-size:10.5px; color:var(--muted); margin-top:5px;">${ct(`Ditutup jam ${ciHM(p.close_at)}.`, `Closes at ${ciHM(p.close_at)}.`)}</div>`;
+  else if (a) body = `<div style="font-size:13px; margin-top:4px;">${a.status === 'on_time' ? '✅ ' + ct(`Check-in ${ciHM(a.at)} · tepat waktu`, `Checked in ${ciHM(a.at)} · on time`) : '⏰ ' + ct(`Check-in ${ciHM(a.at)} · terlambat`, `Checked in ${ciHM(a.at)} · late`)}</div>`;
+  else body = `<div style="font-size:13px; margin-top:4px; color:#B0566A;">😢 ${ct('Tidak check-in hari ini.', 'No check-in today.')}</div>`;
+  if ((CI.state === 'late' || CI.state === 'missed')) body += ap ? `<div style="font-size:11.5px; margin-top:6px;">${ct('Banding', 'Appeal')}: ${ap.status === 'pending' ? ct('menunggu owner', 'waiting for owner') : ap.status === 'approved' ? ct('diterima ✓', 'approved ✓') : ct('ditolak', 'not approved')}</div>`
+    : `<button class="btn-ghost tap" data-ciappeal="${CI.d}" style="width:100%; margin-top:8px; font-size:11.5px;">${ct('Ajukan banding / beri alasan', 'Appeal / give a reason')}</button>`;
+  if (CI.close_state === 'open') body += `<button class="btn-ghost tap" data-ciclose style="width:100%; margin-top:8px; font-size:11.5px;">🔒 ${ct('Closing studio (paling lambat 19:00)', 'Close the studio (by 19:00)')}</button>`;
+  else if (CI.close) body += `<div style="font-size:11.5px; margin-top:6px; color:var(--muted);">🔒 ${ct('Closing', 'Closing')}: ${esc(CI.close.closer || '')} · ${ciHM(CI.close.at)}${CI.close.status === 'late' ? ' · ' + ct('lewat 19:00', 'after 19:00') : ''}</div>`;
+  card.innerHTML = `<div class="eyebrow">Check-in</div><div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${due}</div>${body}`;
+}
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-cigo]')) return ciChecklist();
+  if (e.target.closest('[data-ciclose]')) return ciCloseSheet();
+  const apb = e.target.closest('[data-ciappeal]'); if (apb) return ciAppealSheet(apb.dataset.ciappeal);
+  const md = e.target.closest('[data-cimode]'); if (md) { const sh = md.closest('#ciSheet'); sh.dataset.mode = md.dataset.cimode; sh.querySelectorAll('[data-cimode]').forEach(x => x.classList.toggle('active', x === md)); sh.querySelector('[data-ciself]').style.display = md.dataset.cimode === 'self' ? '' : 'none'; sh.querySelector('[data-ciother]').style.display = md.dataset.cimode === 'other' ? '' : 'none'; return; }
+  const cl = e.target.closest('[data-cicloser]'); if (cl) { const sh = cl.closest('#ciSheet'); sh.dataset.closer = cl.dataset.cicloser; sh.querySelectorAll('[data-cicloser]').forEach(x => x.classList.toggle('active', x === cl)); return; }
+  const kd = e.target.closest('[data-cikind]'); if (kd) { const sh = kd.closest('#ciSheet'); sh.dataset.kind = kd.dataset.cikind; sh.querySelectorAll('[data-cikind]').forEach(x => x.classList.toggle('active', x === kd)); sh.querySelector('[data-ciarr]').style.display = kd.dataset.cikind === 'arrived_earlier' ? '' : 'none'; return; }
+  const sd = e.target.closest('[data-cisend]'); if (!sd) return;
+  const sh = sd.closest('#ciSheet'), msg = sh.querySelector('[data-cimsg]'), items = [...sh.querySelectorAll('[data-ciitem]:checked')].map(x => x.dataset.ciitem);
+  msg.style.color = '#B0566A'; msg.textContent = '';
+  const kind = sd.dataset.cisend; sd.disabled = true; const old = sd.textContent;
+  try {
+    let res;
+    if (kind === 'arrive') {
+      if (items.length < CI_ARRIVE.length) throw new Error(ct('Centang semua item dulu.', 'Tick every item first.'));
+      sd.textContent = ct('Mengecek lokasi…', 'Checking location…'); const c = await ciPos();
+      res = await sb.rpc('ngd_checkin_arrive', { p_lat: c.latitude, p_lng: c.longitude, p_acc: Math.round(c.accuracy || 0), p_items: items });
+    } else if (kind === 'close') {
+      const mode = sh.dataset.mode || 'self';
+      if (mode === 'self') { if (items.length < CI_CLOSE.length) throw new Error(ct('Centang semua item dulu.', 'Tick every item first.')); sd.textContent = ct('Mengecek lokasi…', 'Checking location…'); const c = await ciPos();
+        res = await sb.rpc('ngd_checkin_close', { p_mode: 'self', p_closer: null, p_lat: c.latitude, p_lng: c.longitude, p_acc: Math.round(c.accuracy || 0), p_items: items }); }
+      else { if (!sh.dataset.closer) throw new Error(ct('Pilih siapa yang closing.', 'Choose who is closing.')); res = await sb.rpc('ngd_checkin_close', { p_mode: 'other', p_closer: sh.dataset.closer, p_lat: null, p_lng: null, p_acc: null, p_items: [] }); }
+    } else {
+      if (!sh.dataset.kind) throw new Error(ct('Pilih dulu apa yang terjadi.', 'Choose what happened first.'));
+      res = await sb.rpc('ngd_checkin_appeal', { p_d: sd.dataset.cid, p_kind: sh.dataset.kind, p_arrived: (sh.querySelector('[data-citime]') || {}).value || null, p_reason: sh.querySelector('[data-cireason]').value });
+    }
+    if (res.error) throw new Error(res.error.message);
+    msg.style.color = 'var(--text)'; msg.textContent = kind === 'arrive' ? (res.data.status === 'on_time' ? '✅ ' + ct('Check-in tepat waktu. Semangat!', 'Checked in on time.') : '⏰ ' + ct('Check-in tercatat terlambat. Kamu bisa beri alasan di kartu Check-in.', 'Checked in late. You can give a reason on the Check-in card.')) : '✓ ' + ct('Tersimpan.', 'Saved.');
+    setTimeout(() => { sh.remove(); }, 1400); ciLoad(); if (window.loadCiEval) loadCiEval();
+  } catch (err) { msg.textContent = err.message; }
+  sd.disabled = false; sd.textContent = old;
+});
+if (CI_IS_ARTIST) { setTimeout(ciLoad, 1200); setInterval(ciLoad, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) ciLoad(); }); }
+
+// ----- Falah (admin) + owner: client reminders -----
+let RM = null;
+async function rmLoad(){
+  if (!['Admin','Owner'].includes(currentUser.role)) return;
+  const { data, error } = await sb.rpc('ngd_admin_reminder_tasks'); if (error) return;
+  RM = data; rmDraw();
+}
+function rmDraw(){
+  const home = document.getElementById('page-home'); if (!home || !RM) return;
+  let card = document.getElementById('rmCard');
+  if (!RM.tomorrow.length && !RM.today_list.length) { card && card.remove(); return; }
+  if (!card) { const anchor = document.getElementById('ciCard'); (anchor || home.firstElementChild).insertAdjacentHTML(anchor ? 'afterend' : 'beforebegin', '<div class="card" id="rmCard"></div>'); card = document.getElementById('rmCard'); }
+  const now = Date.now();
+  const ig = r => r.ig ? ` <a href="https://ig.me/m/${encodeURIComponent(String(r.ig).replace(/^@/, ''))}" target="_blank" rel="noopener" style="font-size:10.5px; color:var(--muted);">@${esc(String(r.ig).replace(/^@/, ''))}</a>` : '';
+  const row = (r, kind, ok, note) => `<div class="row" style="justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid var(--hairline); gap:8px;">
+    <div style="font-size:12.5px; min-width:0;"><b>${ciMin(r.start_min)}</b> ${esc(r.client || 'Client')}${ig(r)}<div style="font-size:10.5px; color:var(--muted);">${esc(r.artist || '')}${note ? ' · ' + note : ''}</div></div>
+    <button class="pill tap${r.done ? ' active' : ''}" data-rm="${r.id}|${kind}|${r.done ? 0 : 1}" ${ok || r.done ? '' : 'disabled style="opacity:.4;"'} style="font-size:11px; white-space:nowrap;">${r.done ? '✓ ' + ct('Sudah', 'Done') : ct('Tandai', 'Mark')}</button></div>`;
+  const tom = RM.tomorrow.map(r => row(r, 'h1', true, r.done ? ciHM(r.done_at) : '')).join('');
+  const tod = RM.today_list.map(r => { const o = new Date(r.open_at).getTime(), du = new Date(r.due_at).getTime(), en = new Date(r.end_at).getTime();
+    const note = r.done ? ciHM(r.done_at) : now < o ? ct(`buka ${ciHM(r.open_at)}`, `opens ${ciHM(r.open_at)}`) : now <= du ? ct(`sebelum ${ciHM(r.due_at)}`, `by ${ciHM(r.due_at)}`) : now <= en ? ct('terlambat', 'late') : ct('terlewat', 'missed');
+    return row(r, 'late_limit', now >= o, note); }).join('');
+  const t20 = new Date(); const tomLate = t20.getHours() >= 20;
+  card.innerHTML = `<div class="eyebrow">${ct('Reminder klien', 'Client reminders')}</div>
+    ${RM.tomorrow.length ? `<div style="font-size:12.5px; font-weight:600; margin-top:8px;">${ct('Besok · ingatkan lewat IG paling lambat 20:00', 'Tomorrow · remind via IG by 20:00')}${tomLate ? ' <span class="tag" style="background:#F6DCE2;">' + ct('lewat 20:00', 'after 20:00') + '</span>' : ''}</div>${tom}` : ''}
+    ${RM.today_list.length ? `<div style="font-size:12.5px; font-weight:600; margin-top:12px;">${ct('Hari ini · ingatkan batas keterlambatan', 'Today · remind about the late limit')}</div><div style="font-size:10.5px; color:var(--muted);">${ct('Dibuka 30 menit sebelum klien, paling lambat 15 menit sebelum.', 'Opens 30 min before the client, due 15 min before.')}</div>${tod}` : ''}`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-rm]'); if (!b || b.disabled) return;
+  const [id, kind, on] = b.dataset.rm.split('|'); b.disabled = true;
+  const { error } = await sb.rpc('ngd_admin_reminder_mark', { p_appt: id, p_kind: kind, p_on: on === '1' });
+  if (error) { alert(error.message); b.disabled = false; return; }
+  rmLoad();
+});
+if (['Admin','Owner'].includes(currentUser.role)) { setTimeout(rmLoad, 1400); setInterval(rmLoad, 60000); }
+
+// ----- Evaluasi: check-in section + owner settings & appeals -----
+window.loadCiEval = async function(){
+  const page = document.getElementById('page-review'); if (!page) return;
+  let box = document.getElementById('ciEval'); if (!box) { page.insertAdjacentHTML('beforeend', '<div id="ciEval"></div>'); box = document.getElementById('ciEval'); }
+  if (!['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)) return;
+  const { data, error } = await sb.rpc('ngd_checkin_month', { p_month: revMonthVal() });
+  if (error) { box.innerHTML = ''; return; }
+  const fd = x => new Date(x + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const stx = i => i.status === 'on_time' ? '✅ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'approved' ? '☑️ ' + ct('Banding diterima', 'Appeal approved') : i.status === 'late' ? '⏰ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'pending' ? '⏳ ' + ct(`batas ${i.due}`, `due ${i.due}`) : '😢 ' + ct(`Tidak check-in (batas ${i.due})`, `No check-in (due ${i.due})`);
+  const box2 = (n, l) => `<div class="stat"><div class="num">${n}</div><div class="label">${l}</div></div>`;
+  let html = `<div class="card" style="margin-top:6px;"><div class="eyebrow">${ct('Evaluasi bulanan', 'Monthly review')}</div><div class="title">${ct('Check-in & standby', 'Check-in & standby')}</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Pagi: standby 15 menit sebelum klien. Siang/sore: 30 menit sebelum. Training: tepat jam mulai. Check-in dibuka 1 jam sebelum, ditutup 5 menit sebelum klien. Closing paling lambat 19:00.', 'Morning: standby 15 min before the client. Afternoon/evening: 30 min before. Training: by the start time. Check-in opens 1 h before and closes 5 min before the client. Closing by 19:00.')}</div></div>`;
+  html += (data.people || []).map(p => {
+    const counted = p.on_time + p.approved + p.late + p.missed, pct = counted ? Math.round((p.on_time + p.approved) / counted * 100) : null;
+    const appeals = (p.items || []).filter(i => i.appeal);
+    return `<div class="card"><div class="title" style="font-size:15px;">${esc(p.name)}</div>
+      <div class="row" style="gap:6px; margin-top:10px;">${box2('✅ ' + (p.on_time + p.approved), ct('Tepat waktu', 'On time'))}${box2('⏰ ' + p.late, ct('Terlambat', 'Late'))}${box2('😢 ' + p.missed, ct('Tidak check-in', 'Missed'))}</div>
+      <div class="row" style="gap:6px; margin-top:6px;">${box2(pct == null ? '–' : pct + '%', ct('Tepat waktu', 'On time rate'))}${box2(p.avg_early ? p.avg_early + ct(' mnt', ' min') : '–', ct('Rata-rata lebih awal', 'Avg. early'))}${box2('🔒 ' + p.closed, ct('Closing tercatat', 'Closings logged'))}</div>
+      ${appeals.map(i => `<div style="margin-top:8px; border:1px solid ${i.appeal.status === 'pending' ? '#B0566A' : 'var(--hairline)'}; border-radius:12px; padding:9px 11px; font-size:12px;">
+        <b>${fd(i.d)}</b> · ${i.appeal.kind === 'arrived_earlier' ? ct(`Sudah sampai ${i.appeal.arrived}, telat check-in`, `Arrived ${i.appeal.arrived}, checked in late`) : ct('Terlambat', 'Late')}<div style="margin-top:3px;">${esc(i.appeal.reason || '')}</div>
+        ${i.appeal.status === 'pending' ? (isOwner ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="pill tap" data-cidec="${p.staff_id}|${i.d}|1" style="flex:1; font-size:11px;">${ct('Terima', 'Approve')}</button><button class="pill tap" data-cidec="${p.staff_id}|${i.d}|0" style="flex:1; font-size:11px;">${ct('Tolak', 'Reject')}</button></div>` : `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${ct('Menunggu owner', 'Waiting for owner')}</div>`) : `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${i.appeal.status === 'approved' ? ct('Diterima', 'Approved') : ct('Ditolak', 'Not approved')}</div>`}</div>`).join('')}
+      ${(p.items || []).length ? `<details style="margin-top:8px;"><summary style="font-size:11px; color:var(--muted); cursor:pointer;">${ct('Rincian per hari', 'Per day')} (${p.items.length})</summary>${p.items.map(i => `<div class="row" style="justify-content:space-between; font-size:11.5px; padding:4px 0; border-top:1px dotted var(--hairline);"><span>${fd(i.d)}${i.kind === 'training' ? ' · training' : ''}</span><span>${stx(i)}${i.closing != null ? ' · 🔒' : ''}</span></div>${p.staff_id === currentUser.id && (i.status === 'late' || i.status === 'missed') && !i.appeal ? `<button class="btn-ghost tap" data-ciappeal="${i.d}" style="width:100%; font-size:11px; margin:2px 0 6px;">${ct('Ajukan banding / beri alasan', 'Appeal / give a reason')}</button>` : ''}`).join('')}</details>` : ''}
+    </div>`; }).join('');
+  if (data.admin) { const a = data.admin;
+    html += `<div class="card"><div class="title" style="font-size:15px;">${ct('Falah · reminder klien', 'Falah · client reminders')}</div>
+      <div class="row" style="gap:6px; margin-top:10px;">${box2(`${a.h1_on_time}/${a.h1_total}`, ct('Reminder H-1 tepat waktu', 'Day-before on time'))}${box2(a.h1_late, ct('H-1 telat', 'Day-before late'))}${box2(a.h1_missed, ct('H-1 terlewat', 'Day-before missed'))}</div>
+      <div class="row" style="gap:6px; margin-top:6px;">${box2(`${a.ll_on_time}/${a.ll_total}`, ct('Batas telat tepat waktu', 'Late-limit on time'))}${box2(a.ll_late, ct('Telat', 'Late'))}${box2(a.ll_missed, ct('Terlewat', 'Missed'))}</div></div>`; }
+  if (isOwner) {
+    const { data: cfg } = await sb.rpc('ngd_checkin_cfg_get');
+    const arts = (typeof people !== 'undefined' && Array.isArray(people) ? people : []).filter(s => ['Senior artist','Junior artist'].includes(s.role));
+    const tr = (cfg && cfg.training) || {}; const DN = currentLang === 'id' ? ['Sen','Sel','Rab','Kam','Jum','Sab','Min'] : ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    const trRow = s => { const t = tr[s.id] || {}; const days = t.days || []; return `<div data-citr="${s.id}" style="border-top:1px solid var(--hairline); padding-top:8px; margin-top:8px;"><div style="font-size:12.5px; font-weight:600;">${esc(s.name)}</div>
+      <div class="row" style="gap:4px; flex-wrap:wrap; margin-top:6px;">${DN.map((n, i) => `<button class="pill tap${days.includes(i + 1) ? ' active' : ''}" data-ciday="${i + 1}" style="font-size:10.5px; padding:5px 9px;">${n}</button>`).join('')}</div>
+      <div class="row" style="gap:6px; margin-top:6px; align-items:center;"><span style="font-size:11px; color:var(--muted);">${ct('Jam', 'Time')}</span><input type="time" data-citrtime value="${t.time != null ? ciMin(t.time) : '08:00'}" style="width:auto; padding:5px 8px; font-size:12px;"><span style="font-size:11px; color:var(--muted);">${ct('mulai', 'from')}</span><input type="date" data-citrfrom value="${t.from || ''}" style="width:auto; padding:5px 8px; font-size:12px;"></div>
+      <button class="btn-ghost tap" data-citrsave style="width:100%; margin-top:6px; font-size:11px;">${ct('Simpan jadwal training', 'Save training days')}</button></div>`; };
+    html += `<div class="card"><div class="eyebrow">${ct('Pengaturan (owner)', 'Settings (owner)')}</div><div class="title" style="font-size:15px;">${ct('Lokasi studio', 'Studio location')}</div>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">${cfg && cfg.studio_lat ? ct(`Sudah diatur · radius ${cfg.radius_m} m.`, `Set · radius ${cfg.radius_m} m.`) : ct('Belum diatur. Check-in belum bisa dipakai sampai lokasi diatur.', 'Not set yet. Check-in will not work until it is set.')}</div>
+      <button class="btn-primary tap" data-cistudio style="width:100%; margin-top:8px; font-size:12px;">📍 ${ct('Aku di studio · simpan lokasi ini', "I'm in the studio · save this location")}</button>
+      <div data-cistudiomsg style="font-size:11.5px; margin-top:6px;"></div>
+      <div class="title" style="font-size:15px; margin-top:14px;">${ct('Hari training', 'Training days')}</div>
+      <div style="font-size:11px; color:var(--muted); margin-top:2px;">${ct('Di hari training, check-in harus sebelum jam mulai (tidak perlu lebih awal).', 'On training days, check in by the start time (no need to be early).')}</div>
+      ${arts.map(trRow).join('')}</div>`;
+  }
+  box.innerHTML = html;
+};
+document.addEventListener('click', async e => {
+  const dec = e.target.closest('[data-cidec]'); if (dec) { const [s, d, ok] = dec.dataset.cidec.split('|'); dec.disabled = true; const { error } = await sb.rpc('ngd_checkin_decide', { p_staff: s, p_d: d, p_ok: ok === '1' }); if (error) alert(error.message); return loadCiEval(); }
+  const dy = e.target.closest('[data-ciday]'); if (dy) { dy.classList.toggle('active'); return; }
+  const ts = e.target.closest('[data-citrsave]'); if (ts) { const r = ts.closest('[data-citr]'); const days = [...r.querySelectorAll('[data-ciday].active')].map(x => +x.dataset.ciday); const [h, m] = (r.querySelector('[data-citrtime]').value || '08:00').split(':').map(Number);
+    ts.disabled = true; const { error } = await sb.rpc('ngd_checkin_set_training', { p_staff: r.dataset.citr, p_days: days, p_time: h * 60 + m, p_from: r.querySelector('[data-citrfrom]').value || null }); ts.disabled = false;
+    if (error) return alert(error.message); ts.textContent = '✓ ' + ct('Tersimpan', 'Saved'); return; }
+  const st = e.target.closest('[data-cistudio]'); if (st) { const m = document.querySelector('[data-cistudiomsg]'); st.disabled = true; m.style.color = 'var(--text)'; m.textContent = ct('Mengecek lokasi…', 'Checking location…');
+    try { const c = await ciPos(); if (c.accuracy > 80) throw new Error(ct(`Lokasi kurang akurat (±${Math.round(c.accuracy)} m). Coba lagi dekat jendela atau nyalakan GPS.`, `Location is not accurate enough (±${Math.round(c.accuracy)} m). Try again near a window or turn on GPS.`));
+      const { error } = await sb.rpc('ngd_checkin_set_studio', { p_lat: c.latitude, p_lng: c.longitude, p_radius: 150 }); if (error) throw new Error(error.message);
+      m.textContent = '✓ ' + ct(`Lokasi studio tersimpan (±${Math.round(c.accuracy)} m).`, `Studio location saved (±${Math.round(c.accuracy)} m).`); setTimeout(loadCiEval, 1500);
+    } catch (err) { m.style.color = '#B0566A'; m.textContent = err.message; } st.disabled = false; }
+});
+
 // Home nudge: late treatments the artist still needs to explain
 setTimeout(async () => {
   if (!['Owner','Senior artist','Junior artist'].includes(currentUser.role)) return;
