@@ -1716,6 +1716,35 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card"><div class="eyebrow">Recently confirmed</div><div id="treatDone" style="margin-top:6px;"></div></div>
 </div>`);
 document.getElementById('treatNewBtn').onclick = () => openTreatmentForm(null);
+// ---- add / change tip later (owner + admin) ----
+document.addEventListener('click', async e => {
+  const o = e.target.closest('[data-tipopen]');
+  if (o){ const id = o.dataset.tipopen, t = (TREATMENTS||[]).find(x => x.id === id) || {}; const bx = o.closest('[data-tipbox]');
+    bx.innerHTML = `<div style="font-size:11px; color:var(--muted); margin-bottom:4px;">Total tip for ${esc(t.artist_name||'the nail artist')} (e.g. the client transferred Rp 20.000 more)</div><div class="row" style="gap:6px;"><input type="number" inputmode="numeric" data-tipval value="${t.tip || ''}" placeholder="Rp" style="flex:1;"><button class="btn-primary tap" data-tipsave="${id}" style="flex:none; padding:0 16px;">Save</button></div>`;
+    bx.querySelector('[data-tipval]').focus(); return; }
+  const sv = e.target.closest('[data-tipsave]'); if (!sv) return;
+  const v = +sv.closest('[data-tipbox]').querySelector('[data-tipval]').value || 0; sv.disabled = true;
+  const { error } = await sb.rpc('ngd_set_treatment_tip', { p_id: sv.dataset.tipsave, p_tip: v }); sv.disabled = false;
+  if (error) return alert(error.message);
+  await loadTreatments();
+});
+// ---- cuticle oil allowance (artists see their own, owner refills) ----
+window.loadOil = async function(){
+  if (!['Owner','Senior artist','Junior artist'].includes(currentUser.role)) return;
+  const { data, error } = await sb.rpc('ngd_artist_oil_status'); if (error) return;
+  const home = document.getElementById('page-home'); if (!home) return;
+  let card = document.getElementById('oilCard');
+  if (!card){ home.insertAdjacentHTML('beforeend', '<div class="card" id="oilCard"></div>'); card = document.getElementById('oilCard'); }
+  const dots = n => [0,1,2,3,4].map(i => `<span style="display:inline-block; width:11px; height:11px; border-radius:50%; margin-left:3px; box-sizing:border-box; ${i < n ? 'background:#111;' : 'border:1.5px solid #BFB0A1;'}"></span>`).join('');
+  card.innerHTML = `<div class="eyebrow">Cuticle oil to give</div>` + (data||[]).map(a => `<div style="border-top:1px solid var(--hairline); padding:9px 0; margin-top:6px;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:12.5px; font-weight:600;">${esc(a.name)}</b><span>${dots(Math.min(5, a.remaining))} <span style="font-size:11px; color:var(--muted); margin-left:4px;">${a.remaining} left</span></span></div>
+    ${(a.given||[]).length ? `<div style="font-size:10.5px; color:var(--muted); margin-top:3px;">Given to: ${a.given.map(g => esc(g.client || 'client') + ' (' + new Date(g.at).toLocaleDateString('id-ID',{day:'numeric',month:'short'}) + ')').join(', ')}</div>` : ''}
+    ${isOwner ? `<button class="btn-ghost tap" data-oilrefill="${a.staff_id}" style="width:100%; margin-top:6px; font-size:11px; padding:6px;">Refill to 5</button>` : ''}</div>`).join('')
+    + `<div style="font-size:10.5px; color:var(--muted); margin-top:6px;">${isOwner ? 'Each nail artist can give their own cuticle oils to any client, in the Gift step when logging a treatment.' : 'Give one to any client in the Gift step when you log a treatment.'}</div>`;
+};
+document.addEventListener('click', async e => { const b = e.target.closest('[data-oilrefill]'); if (!b) return; b.disabled = true; const { error } = await sb.rpc('ngd_artist_oil_refill', { p_staff: b.dataset.oilrefill, p_to: 5 }); if (error) { b.disabled = false; return alert(error.message); } loadOil(); });
+setTimeout(() => window.loadOil && loadOil(), 1800);
+
 
 function canEditTreat(t){ return isOwner || currentUser.role === 'Admin' || (t.status === 'pending' && (t.artist_id === currentUser.id || t.created_by === currentUser.id)); }
 function treatmentRowHtml(t){
@@ -1732,6 +1761,8 @@ function treatmentRowHtml(t){
     <div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600; border-top:1px solid var(--text); margin-top:4px; padding-top:4px;"><span>Total</span><span>Rp ${rupiah(t.total)}</span></div>
     ${t.dp_amount ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>− DP</span><span>Rp ${rupiah(t.dp_amount)}</span></div><div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600;"><span>Sisa bayar</span><span>Rp ${rupiah(Math.max(0, t.total - t.dp_amount))}</span></div>` : ''}
     ${t.tip ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>Tip for ${esc(t.artist_name||'the nail artist')}</span><span>Rp ${rupiah(t.tip)}</span></div>` : ''}
+    ${t.pay_method ? `<div style="font-size:11px; color:var(--muted);">Paid with ${t.pay_method === 'cash' ? 'cash' : 'transfer'}</div>` : ''}
+    ${(isOwner || currentUser.role === 'Admin') ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
     ${canConfirm ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-primary tap" data-confirm="${t.id}" style="flex:1; font-size:11px; padding:7px;">✓ Confirm price</button></div>` : ''}
     ${canEditTreat(t) ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-ghost tap" data-edittreat="${t.id}" style="flex:1; font-size:11px; padding:7px;">✎ Edit</button><button class="btn-ghost tap" data-deltreat="${t.id}" style="flex:1; font-size:11px; padding:7px; color:#8A2D1F;">🗑 Delete</button></div>` : ''}
@@ -1844,7 +1875,7 @@ function openTreatmentForm(clientId, editT){
         if (hit){ r.querySelector('.tfUnit').value = parsePrice(hit.price); if (/\/(finger|nail)/i.test(hit.price)) r.querySelector('.tfQty').value = 10; } });
       const tip = document.getElementById('tfLoyalty');
       if (tip) tip.insertAdjacentHTML('afterend', '<div style="font-size:10.5px; background:var(--tint); border-radius:10px; padding:7px 9px;">✨ Item diisi otomatis dari booking. Cek jumlah dan harga desainnya, lalu simpan.</div>');
-      recalc();
+      recalc(); if (window._stImport) window._stImport();
     }
     if (window._tfType === 'press_on'){ window._tfReward = null; const c = cid && clients.find(x => x.id === cid);
       document.getElementById('tfLoyalty').innerHTML = c && c.sensitivity ? `<div style="background:#FBE9E7; color:#8A2D1F; border-radius:10px; padding:8px 10px;"><b>⚠️ Allergy / sensitivity:</b> ${esc(c.sensitivity)}</div>` : ''; }
@@ -2101,6 +2132,239 @@ function openTreatmentForm(clientId, editT){
       }
     }, 350);
   });
+  // ================= STEP-BY-STEP CHECKOUT (new treatments) =================
+  if (!editT) (function(){
+    const $ = id => document.getElementById(id);
+    const ST = { step: 1, sel: {}, extras: [], oil: false, oilLeft: null, pay: null, showNew: false, cat: [], coupons: [], used: '' };
+    const STEPS = [['remove','Remove','Any removal first?','Tap a box for the full hand. Switch to per finger if needed.'],['base','Base','Choose the base','Overlay with a few extensions? Add them inside the overlay box.'],['design','Design','Add the design','Per-nail items start at 1. Tap + up to 10, then it goes back to 1.'],['addon','Add-on','Any add-ons?','Need two prices for one item? Tap “+ another price”.'],['gift','Gift','Discount or gift?','Client gifts and vouchers are one tap. A code from someone else can be typed.'],['pay','Pay','Review & pay','Check everything, then save.']];
+    const K = n => n >= 1000 ? String(+(n / 1000).toFixed(1)).replace('.', ',') + 'K' : String(n);
+    const R = n => 'Rp ' + rupiah(Math.round(n));
+    const stepOf = sec => /remove/i.test(sec) ? 'remove' : /base|callus|press|kumi/i.test(sec) ? 'base' : /design|omakase/i.test(sec) ? 'design' : 'addon';
+    const parseP = p => { const s = String(p || '').replace(/\s/g, ''); const m = /([\d.,]+)(?:[–-]([\d.,]+))?K/i.exec(s);
+      if (!m) { const n = parsePrice(p) || 0; return { lo: n, hi: n }; } const f = x => Math.round(parseFloat(x.replace(',', '.')) * 1000); return { lo: f(m[1]), hi: m[2] ? f(m[2]) : f(m[1]) }; };
+    const buildCat = () => {
+      const key = priceKeyFor($('tfArtist').value);
+      ST.cat = []; ((PRICING[key] || { sections: [] }).sections).forEach(sc => sc.items.forEach(it => {
+        const label = it.label.replace(' ★FAV', ''), st = stepOf(sc.name), pr = parseP(it.price), unit = /\/(nail|kuku)/i.test(it.price) ? 'nail' : /\/(finger|jari)/i.test(it.price) ? 'finger' : /\/pcs/i.test(it.price) ? 'pcs' : '';
+        if (!pr.lo && !pr.hi) return;
+        ST.cat.push({ id: 'c' + ST.cat.length, label, sec: sc.name, step: st, lo: pr.lo, hi: pr.hi, unit, raw: it.price, hand: !unit && (st === 'remove' || (st === 'base' && /gel|overlay/i.test(label))) });
+      }));
+    };
+    const extFinger = () => { const e = ST.cat.find(c => /standard extension/i.test(c.label)); return e ? e.lo : 0; };
+    const lines = () => {
+      const out = [];
+      ST.cat.forEach(c => { const s = ST.sel[c.id]; if (!s) return;
+        if (c.hand && s.mode === 'finger') out.push({ label: c.label, qty: s.fingers, unit: s.fprice, kind: c.sec, chip: c.label + ' · ' + s.fingers + ' jari' });
+        else s.rows.forEach(r => out.push({ label: c.label, qty: c.unit ? r.qty : 1, unit: r.price, kind: c.sec, chip: c.label + (c.unit && r.qty > 1 ? ' ×' + r.qty : '') }));
+        if (/overlay/i.test(c.label) && c.step === 'base' && s.mode === 'full' && s.ext > 0) { const d = Math.max(0, extFinger() - Math.round(s.rows[0].price / 10)); out.push({ label: 'Extension upgrade (dari overlay)', qty: s.ext, unit: d, kind: c.sec, chip: 'Ext. upgrade ×' + s.ext }); }
+      });
+      ST.extras.forEach(x => out.push({ label: x.label, qty: 1, unit: x.price, kind: x.kind || 'Other', chip: x.label }));
+      if (ST.oil) out.push({ label: 'Cuticle oil — gift from ' + $('tfArtist').value, qty: 1, unit: 0, kind: 'Gift', chip: 'Cuticle oil (gift)' });
+      return out;
+    };
+    const sync = () => {
+      const rows = document.getElementById('tfRows'); rows.innerHTML = '';
+      lines().forEach(l => { addRow(); const r = rows.lastElementChild; r.querySelector('.tfLabel').value = l.label; r.querySelector('.tfQty').value = l.qty; r.querySelector('.tfUnit').value = l.unit; r.dataset.kind = l.kind; });
+      if ($('tfDiscLabel').dataset.auto && window._tfApplyReward) window._tfApplyReward(true); else recalc();
+      drawTicker(); if (ST.step === 6) drawPaySummary();
+    };
+    window._stImport = () => {
+      const rows = [...document.querySelectorAll('#tfRows .tfRow')].map(r => ({ l: r.querySelector('.tfLabel').value.trim(), q: +r.querySelector('.tfQty').value || 1, u: +r.querySelector('.tfUnit').value || 0 })).filter(x => x.l);
+      buildCat(); ST.sel = {}; ST.extras = [];
+      rows.forEach(x => { const c = ST.cat.find(k => k.label === x.l); if (c) ST.sel[c.id] = { mode: 'full', fingers: 1, fprice: Math.round(c.lo / 10), ext: 0, rows: [{ qty: c.unit ? Math.min(10, x.q) : 1, price: x.u || c.lo }] }; });
+      render(); sync();
+    };
+    // ---- layout: hide the old item fields and build the step area ----
+    const hide = el => { if (el) el.style.display = 'none'; };
+    hide($('tfItemsList') && $('tfItemsList').nextElementSibling); hide($('tfRows')); hide($('tfPick') && $('tfPick').parentElement);
+    const discRow = $('tfDiscLabel').parentElement, discInfo = discRow.nextElementSibling, vRow = $('tfVLabel').parentElement, vInfo = vRow.nextElementSibling;
+    hide(discInfo); hide($('tfCpnChips')); hide(vRow); hide(vInfo);
+    const dpRow = $('tfDp').closest('.row'), totRow = $('tfTotal').closest('.row');
+    $('tfRows').insertAdjacentHTML('beforebegin', `<div id="stWrap" style="min-width:0; max-width:100%;">
+      <div id="stHead" style="position:sticky; top:0; z-index:5; background:var(--surface,#fff); padding:6px 0 8px;">
+        <div id="stPills" style="display:flex; gap:4px; min-width:0;"></div>
+        <div style="margin-top:8px; background:#111; color:#FFF7EF; border-radius:14px; padding:9px 11px; display:flex; align-items:center; gap:10px;">
+          <div id="stTick" style="flex:1; min-width:0; display:flex; gap:5px; overflow-x:auto; white-space:nowrap; scrollbar-width:none;"></div>
+          <div style="text-align:right; flex:none;"><div style="font-size:9px; letter-spacing:.14em; color:#cfc6bd;">TOTAL</div><div id="stTot" style="font-size:14px; font-weight:700;">Rp 0</div></div></div></div>
+      <div id="stBody" style="padding-top:6px;"></div>
+      <div id="stGift" style="display:none;"></div>
+      <div id="stPay" style="display:none;"></div>
+      <div id="stFoot" style="position:sticky; bottom:0; z-index:5; display:flex; gap:8px; padding:10px 0 6px; background:var(--surface,#fff);">
+        <button class="btn-ghost tap" id="stBack" style="height:48px; padding:0 18px;">Back</button>
+        <button class="btn-primary tap" id="stNext" style="flex:1; height:48px; font-size:13.5px;">Next</button></div></div>`);
+    // gift step: client gifts, code, loyalty reward (moved here), manual discount (moved), artist oil
+    $('stGift').innerHTML = `<div style="font-size:19px; font-weight:600;">Discount or gift?</div><div style="font-size:11.5px; color:var(--muted); margin:3px 0 12px;">Client gifts and vouchers are one tap. A code from someone else can be typed.</div>
+      <div class="card" style="margin:0 0 10px;"><div style="font-size:13px; font-weight:600;">Gifts & vouchers on this client's account</div><div id="stCpns" style="margin-top:8px;"></div></div>
+      <div class="card" style="margin:0 0 10px;"><div style="font-size:13px; font-weight:600;">Code from someone else</div><div id="stCodeSlot" style="margin-top:8px;"></div></div>
+      <div class="card" style="margin:0 0 10px;"><div style="font-size:13px; font-weight:600;">Loyalty & birthday</div><div id="stRewardSlot"><div style="font-size:11.5px; color:var(--muted); margin-top:6px;">No loyalty reward for this visit.</div></div></div>
+      <div class="card" style="margin:0 0 10px;" id="stOilCard"></div>
+      <details class="card" style="margin:0 0 10px;"><summary style="font-size:12.5px; font-weight:600; cursor:pointer;">Other discount (manual)</summary><div id="stDiscSlot" style="margin-top:8px;"></div></details>`;
+    $('stCodeSlot').appendChild($('tfCoupon')); $('stCodeSlot').appendChild($('tfCouponInfo')); $('tfCouponInfo').style.marginTop = '6px';
+    $('stDiscSlot').appendChild(discRow);
+    // pay step: summary, tip, method, note, DP, totals, save
+    $('stPay').innerHTML = `<div style="font-size:19px; font-weight:600;">Review & pay</div><div style="font-size:11.5px; color:var(--muted); margin:3px 0 12px;">Check the items, then choose how the client pays.</div>
+      <div class="card" style="margin:0 0 10px; padding:6px 14px;" id="stSum"></div>
+      <div style="font-size:10.5px; letter-spacing:.16em; color:var(--muted); margin:6px 0;">TIP (OPTIONAL)</div><div id="stTipSlot"></div>
+      <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">Client transfers more later? Falah or Gisel can add the tip in the treatment log.</div>
+      <div style="font-size:10.5px; letter-spacing:.16em; color:var(--muted); margin:14px 0 6px;">PAID WITH</div>
+      <div class="row" style="gap:6px;"><button class="pill tap" data-stpay="cash" style="flex:1; height:42px;">Cash</button><button class="pill tap" data-stpay="transfer" style="flex:1; height:42px;">Transfer</button></div>
+      <div style="font-size:10.5px; letter-spacing:.16em; color:var(--muted); margin:14px 0 6px;">NOTE FOR THE CLIENT</div><div id="stNoteSlot"></div>
+      <div id="stDpSlot" style="margin-top:10px;"></div>`;
+    $('stTipSlot').appendChild($('tfTip')); $('tfTip').placeholder = 'Leave empty if none';
+    $('stNoteSlot').appendChild($('tfNote'));
+    $('stDpSlot').appendChild(dpRow); $('stDpSlot').appendChild(totRow); $('stDpSlot').appendChild($('tfDpLines'));
+    $('stDpSlot').appendChild($('tfSave')); $('tfSave').style.marginTop = '12px'; $('tfSave').style.height = '50px';
+    // keep the loyalty picker in the Gift step whenever the client changes
+    const moveReward = () => { const pk = [...$('tfLoyalty').children].find(el => el.querySelector && el.querySelector('input[name="tfRw"]'));
+      if (pk) { $('stRewardSlot').innerHTML = ''; $('stRewardSlot').appendChild(pk); pk.style.marginTop = '6px'; } };
+    new MutationObserver(() => { const has = $('tfLoyalty').querySelector('input[name="tfRw"]'); if (has) moveReward(); else if (!$('stRewardSlot').querySelector('input[name="tfRw"]') || $('tfLoyalty').textContent === '') $('stRewardSlot').innerHTML = '<div style="font-size:11.5px; color:var(--muted); margin-top:6px;">No loyalty reward for this visit.</div>'; }).observe($('tfLoyalty'), { childList: true });
+    // ---- drawing ----
+    const segOn = 'flex:1; height:32px; border-radius:999px; font-size:11px; font-weight:600; background:#FFF7EF; color:#111; border:1px solid #FFF7EF;';
+    const segOff = 'flex:1; height:32px; border-radius:999px; font-size:11px; font-weight:600; background:transparent; color:#FFF7EF; border:1px solid #555;';
+    const cbtn = 'width:34px; height:34px; border-radius:50%; border:1px solid #555; background:transparent; color:#FFF7EF; font-size:17px; line-height:1;';
+    const priceInput = (attr, v) => `<input type="number" inputmode="numeric" ${attr} value="${v}" style="width:84px; height:32px; border-radius:8px; border:1px solid #555; background:#1d1d1d; color:#FFF7EF; padding:0 8px; font-size:12px;">`;
+    const tile = c => {
+      const s = ST.sel[c.id], on = !!s, ranged = c.lo !== c.hi, finger = on && c.hand && s.mode === 'finger';
+      const pt = (ranged ? K(c.lo) + '–' + K(c.hi) : K(c.lo)) + (c.unit ? ' / ' + (c.unit === 'finger' ? 'jari' : c.unit === 'nail' ? 'kuku' : 'pcs') : c.hand ? ' · full hand' : '');
+      let inner = '';
+      if (on && c.hand) inner += `<div style="display:flex; gap:4px; padding:0 8px 8px;"><button data-st="mode" data-k="${c.id}" data-v="full" style="${s.mode === 'full' ? segOn : segOff}">Full hand</button><button data-st="mode" data-k="${c.id}" data-v="finger" style="${finger ? segOn : segOff}">Per jari</button></div>`;
+      if (finger) inner += `<div style="display:flex; align-items:center; justify-content:space-between; padding:0 10px 6px;"><button data-st="fq" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="font-size:12.5px; font-weight:600;">${s.fingers} jari</span><button data-st="fq" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>
+        <label style="display:flex; align-items:center; gap:6px; padding:0 10px 10px; font-size:11px; color:#cfc6bd;">Rp / jari ${priceInput(`data-st="fp" data-k="${c.id}"`, s.fprice)}</label>`;
+      if (on && !finger && (c.unit || ranged)) s.rows.forEach((r, i) => {
+        inner += `<div style="padding:0 10px 8px; ${i ? 'border-top:1px solid #333; padding-top:8px;' : ''}">`
+          + (c.unit ? `<div style="display:flex; align-items:center; justify-content:space-between;"><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="font-size:12.5px; font-weight:600;">${r.qty} ${c.unit === 'finger' ? 'jari' : c.unit === 'nail' ? 'kuku' : 'pcs'}</span><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>` : '')
+          + `<div style="display:flex; align-items:center; gap:5px; margin-top:6px; flex-wrap:wrap;">${ranged ? [...new Set([c.lo, Math.round((c.lo + c.hi) / 2 / 2500) * 2500, c.hi])].map(v => `<button data-st="rp" data-k="${c.id}" data-i="${i}" data-v="${v}" style="${r.price === v ? segOn : segOff} flex:0 0 auto; padding:0 9px;">${K(v)}</button>`).join('') : ''}${priceInput(`data-st="rpi" data-k="${c.id}" data-i="${i}"`, r.price)}${s.rows.length > 1 ? `<button data-st="rdel" data-k="${c.id}" data-i="${i}" style="height:30px; padding:0 9px; border-radius:999px; border:1px solid #555; background:transparent; color:#FFF7EF; font-size:11px;">Hapus</button>` : ''}</div></div>`; });
+      if (on && !finger && c.unit) inner += `<button data-st="radd" data-k="${c.id}" style="display:block; width:calc(100% - 16px); margin:0 8px 10px; height:32px; border-radius:999px; border:1px dashed #777; background:transparent; color:#FFF7EF; font-size:11px;">+ another price</button>`;
+      if (on && /overlay/i.test(c.label) && c.step === 'base' && s.mode === 'full') inner += `<div style="margin:0 8px 10px; border-top:1px solid #333; padding-top:8px;"><div style="font-size:11px; color:#cfc6bd;">Ada extension di beberapa jari? (bayar selisih)</div><div style="display:flex; align-items:center; justify-content:space-between; padding-top:6px;"><button data-st="ext" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Fewer">−</button><span style="font-size:12px; font-weight:600;">${s.ext ? s.ext + ' extension' : 'Tidak ada'}</span><button data-st="ext" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div></div>`;
+      return `<div style="border-radius:16px; overflow:hidden; ${on ? 'background:#111; color:#FFF7EF;' : 'background:#fff; color:#111; border:1px solid var(--hairline);'} ${inner ? 'grid-column:1 / -1;' : ''}">
+        <button data-st="toggle" data-k="${c.id}" style="display:block; width:100%; min-height:72px; text-align:left; padding:13px 12px; border:0; background:transparent; color:inherit; font:inherit; cursor:pointer;">
+          <span style="display:block; font-size:13px; font-weight:600; line-height:1.3;">${esc(c.label)}</span><span style="display:block; font-size:11.5px; margin-top:5px; opacity:.75;">${esc(pt)}${on ? ' ✓' : ''}</span>${on ? '<span style="display:block; font-size:10px; margin-top:5px; opacity:.55;">Tap lagi untuk hapus</span>' : ''}</button>${inner}</div>`;
+    };
+    const drawPills = () => { $('stPills').innerHTML = STEPS.map((s, i) => `<button data-stgo="${i + 1}" style="flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; height:32px; border-radius:999px; font-size:10.5px; font-weight:600; padding:0 2px; white-space:nowrap; cursor:pointer; ${ST.step === i + 1 ? 'background:#111; color:#FFF7EF; border:1px solid #111;' : i + 1 < ST.step ? 'background:var(--tint); color:#111; border:1px solid var(--tint);' : 'background:transparent; color:var(--muted); border:1px solid var(--hairline);'}">${s[1]}</button>`).join(''); };
+    const drawTicker = () => {
+      const ls = lines(); const extra = [];
+      if (+$('tfDisc').value) extra.push('− ' + K(+$('tfDisc').value) + ' ' + ($('tfDiscLabel').value || 'discount'));
+      if (+$('tfVAmt').value) extra.push('− ' + K(+$('tfVAmt').value) + ' ' + ($('tfVLabel').value || 'voucher'));
+      $('stTick').innerHTML = ls.length ? ls.map(l => `<span style="font-size:11px; background:#2a2a2a; border-radius:999px; padding:5px 9px;">${esc(l.chip)} · ${l.qty * l.unit ? K(l.qty * l.unit) : 'free'}</span>`).join('') + extra.map(x => `<span style="font-size:11px; background:#3a2f2f; border-radius:999px; padding:5px 9px;">${esc(x)}</span>`).join('')
+        : '<span style="font-size:11.5px; color:#cfc6bd;">Belum ada item</span>';
+      $('stTot').textContent = $('tfTotal').textContent;
+    };
+    const drawPaySummary = () => {
+      const ls = lines(); let sub = 0; ls.forEach(l => sub += l.qty * l.unit);
+      const row = (a, b, c, strong) => `<div style="display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--hairline);"><div><div style="font-size:13px; ${strong ? 'font-weight:600;' : ''}">${a}</div>${b ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">${b}</div>` : ''}</div><div style="font-size:13px; white-space:nowrap; ${strong ? 'font-weight:600;' : ''}">${c}</div></div>`;
+      $('stSum').innerHTML = (ls.length ? ls.map(l => row(esc(l.label), l.qty > 1 ? l.qty + ' × ' + R(l.unit) : '', l.qty * l.unit ? R(l.qty * l.unit) : 'Free', true)).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">Belum ada item. Kembali ke Remove / Base.</div>')
+        + row('Subtotal', '', R(sub))
+        + (+$('tfDisc').value ? row(esc($('tfDiscLabel').value || 'Discount'), 'Diskon', '− ' + R(+$('tfDisc').value)) : '')
+        + (+$('tfVAmt').value ? row(esc($('tfVLabel').value || 'Voucher'), 'Ditanggung studio', '− ' + R(+$('tfVAmt').value)) : '');
+      document.querySelectorAll('[data-stpay]').forEach(b => b.classList.toggle('active', ST.pay === b.dataset.stpay));
+    };
+    const drawCoupons = async () => {
+      const cid = $('tfClient').value, el = $('stCpns');
+      if (!cid || cid === '__new') { el.innerHTML = '<div style="font-size:11.5px; color:var(--muted);">Pilih klien dulu.</div>'; return; }
+      const { data } = await sb.from('ngd_coupons').select('code,title_en,value_text,expires_on').eq('client_id', cid).eq('status', 'active').order('created_at');
+      ST.coupons = (data || []).filter(k => !k.expires_on || k.expires_on >= todayISO());
+      drawCouponList();
+    };
+    const drawCouponList = () => {
+      const el = $('stCpns'), cur = $('tfCoupon').value.trim().toUpperCase();
+      el.innerHTML = ST.coupons.length ? ST.coupons.map(k => `<button class="tap" data-stcpn="${esc(k.code)}" style="display:flex; width:100%; align-items:center; gap:8px; margin-bottom:6px; padding:10px 12px; border:1px solid ${cur === k.code ? 'var(--text)' : 'var(--hairline)'}; border-radius:12px; background:#fff; font:inherit; text-align:left; cursor:pointer;">
+        <span style="flex:1; font-size:12.5px;">${esc((k.title_en || 'Voucher').replace(/^Pick a gift:\s*/i, '').replace(/\.$/, ''))}<span style="display:block; font-size:10.5px; color:var(--muted);">${esc(k.value_text || '')}${k.expires_on ? ' · until ' + esc(k.expires_on) : ''}</span></span>
+        <span class="pill${cur === k.code ? ' active' : ''}" style="font-size:10.5px; padding:4px 10px;">${cur === k.code ? '✓ Used' : 'Use'}</span></button>`).join('')
+        : '<div style="font-size:11.5px; color:var(--muted);">Tidak ada kado atau voucher aktif.</div>';
+    };
+    const drawOil = async () => {
+      const el = $('stOilCard'), a = people.find(p => p.name === $('tfArtist').value);
+      if (!a || !['Owner','Senior artist','Junior artist'].includes(a.role)) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      if (ST.oilLeft == null || ST.oilFor !== a.id) { const { data } = await sb.rpc('ngd_artist_oil_status'); const me = (data || []).find(x => x.staff_id === a.id); ST.oilLeft = me ? me.remaining : null; ST.oilFor = a.id; }
+      const left = ST.oilLeft == null ? null : ST.oilLeft - (ST.oil ? 1 : 0);
+      el.innerHTML = `<div class="row" style="justify-content:space-between; align-items:center;"><div style="font-size:13px; font-weight:600;">Cuticle oil dari ${esc(a.name)}</div><div style="display:flex; gap:4px;">${[0,1,2,3,4].map(i => `<span style="width:13px; height:13px; border-radius:50%; box-sizing:border-box; ${left != null && i < left ? 'background:#111;' : 'border:1.5px solid #BFB0A1;'}"></span>`).join('')}</div></div>
+        <div style="font-size:11px; color:var(--muted); margin-top:3px;">Jatah pribadi untuk diberikan ke klien mana pun${left != null ? ' · sisa ' + left + ' dari 5' : ''}.</div>
+        <button class="${ST.oil ? 'btn-primary' : 'btn-ghost'} tap" data-stoil style="width:100%; margin-top:8px; height:42px;" ${!ST.oil && !(ST.oilLeft > 0) ? 'disabled' : ''}>${ST.oil ? '✓ Diberikan · batalkan' : ST.oilLeft > 0 ? 'Berikan satu ke klien ini' : 'Jatah habis — minta owner isi ulang'}</button>`;
+    };
+    const render = () => {
+      if (!ST.cat.length) buildCat();
+      const tn = document.querySelector('.topnav'); $('stHead').style.top = (tn ? tn.offsetHeight : 0) + 'px';
+      drawPills();
+      const s = STEPS[ST.step - 1];
+      $('stBody').style.display = ST.step <= 4 ? '' : 'none'; $('stGift').style.display = ST.step === 5 ? '' : 'none'; $('stPay').style.display = ST.step === 6 ? '' : 'none';
+      if (ST.step <= 4) {
+        const list = ST.cat.filter(c => c.step === s[0]), mine = ST.extras.filter(x => x.step === ST.step);
+        $('stBody').innerHTML = `<div style="font-size:19px; font-weight:600;">${s[2]}</div><div style="font-size:11.5px; color:var(--muted); margin:3px 0 12px;">${s[3]}</div>
+          <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px;">${list.map(tile).join('') || '<div style="font-size:12px; color:var(--muted);">Belum ada item di daftar harga.</div>'}
+          ${ST.step >= 3 ? `<button data-st="newopen" style="min-height:72px; border-radius:16px; border:1.5px dashed #BFB0A1; background:transparent; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;">+ Treatment baru</button>` : ''}</div>
+          ${ST.showNew && ST.step >= 3 ? `<div class="card" style="margin:10px 0 0;"><div style="font-size:13px; font-weight:600;">Treatment baru</div>
+            <input id="stNName" placeholder="Nama, mis. 3D bow sticker" style="margin-top:8px;"><div class="row" style="gap:6px; margin-top:6px;"><input id="stNPrice" type="number" inputmode="numeric" placeholder="Harga Rp" style="flex:1;"><select id="stNUnit" style="flex:1;"><option value="">Sekali</option><option value="nail">per kuku</option><option value="pcs">per pcs</option></select></div>
+            <label class="row" style="gap:8px; align-items:center; font-size:12px; margin-top:8px;"><input type="checkbox" id="stNSave" checked style="width:auto;"> Simpan ke daftar harga untuk lain kali</label>
+            <button class="btn-primary tap" data-st="newadd" style="width:100%; margin-top:8px;">Tambah</button></div>` : ''}
+          <div class="card" style="margin:12px 0 0;"><div style="font-size:12.5px; font-weight:600;">${ST.step === 4 ? 'Lain-lain' : 'Tambah manual'}</div><div style="font-size:10.5px; color:var(--muted); margin-top:2px;">Untuk kasus khusus, hanya untuk kunjungan ini.</div>
+            <div class="row" style="gap:6px; margin-top:8px;"><input id="stMName" placeholder="Apa" style="flex:1.4; min-width:0; width:0;"><input id="stMPrice" type="number" inputmode="numeric" placeholder="Rp" style="flex:1; min-width:0; width:0;"><button class="btn-primary tap" data-st="madd" style="flex:none; padding:0 14px;">Add</button></div>
+            ${mine.map(x => `<div class="row" style="justify-content:space-between; align-items:center; margin-top:8px; font-size:12.5px;"><span>${esc(x.label)} · ${R(x.price)}</span><button class="pill tap" data-st="mdel" data-v="${x.id}" style="font-size:10.5px;">Hapus</button></div>`).join('')}</div>`;
+      }
+      if (ST.step === 5) { drawCoupons(); drawOil(); }
+      if (ST.step === 6) drawPaySummary();
+      const sel = ST.step <= 4 && (ST.cat.some(c => c.step === s[0] && ST.sel[c.id]) || ST.extras.some(x => x.step === ST.step));
+      $('stBack').style.display = ST.step > 1 ? '' : 'none';
+      $('stNext').style.display = ST.step < 6 ? '' : 'none';
+      $('stNext').textContent = ST.step === 1 ? (sel ? 'Next · Base' : 'Tidak remove · Next') : ST.step === 2 ? 'Next · Design' : ST.step === 3 ? (sel ? 'Next · Add-on' : 'Tidak ada desain · Next') : ST.step === 4 ? (sel ? 'Next · Gift' : 'Tidak ada add-on · Next') : 'Next · Review';
+      drawTicker();
+    };
+    // ---- events ----
+    $('stWrap').addEventListener('click', async e => {
+      const go = e.target.closest('[data-stgo]'); if (go) { ST.step = +go.dataset.stgo; ST.showNew = false; render(); window.scrollTo({ top: $('stWrap').getBoundingClientRect().top + scrollY - 80, behavior: 'smooth' }); return; }
+      if (e.target.closest('#stNext')) { ST.step = Math.min(6, ST.step + 1); ST.showNew = false; render(); window.scrollTo({ top: $('stWrap').getBoundingClientRect().top + scrollY - 80, behavior: 'smooth' }); return; }
+      if (e.target.closest('#stBack')) { ST.step = Math.max(1, ST.step - 1); ST.showNew = false; render(); return; }
+      const pay = e.target.closest('[data-stpay]'); if (pay) { ST.pay = ST.pay === pay.dataset.stpay ? null : pay.dataset.stpay; window._tfPay = ST.pay; drawPaySummary(); return; }
+      const cp = e.target.closest('[data-stcpn]'); if (cp) { const inp = $('tfCoupon'), on = inp.value.trim().toUpperCase() === cp.dataset.stcpn;
+        if (on) { inp.value = ''; $('tfCouponInfo').textContent = ''; $('tfVLabel').value = ''; const va = $('tfVAmt'); va.value = ''; delete va.dataset.auto; recalc(); }
+        else { inp.value = cp.dataset.stcpn; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+        drawCouponList(); setTimeout(drawTicker, 700); return; }
+      if (e.target.closest('[data-stoil]')) { ST.oil = !ST.oil; window._stOil = ST.oil; sync(); drawOil(); return; }
+      const b = e.target.closest('[data-st]'); if (!b || b.tagName === 'INPUT') return;
+      const k = b.dataset.k, c = ST.cat.find(x => x.id === k), s = ST.sel[k], v = b.dataset.v, i = +b.dataset.i;
+      const act = b.dataset.st;
+      if (act === 'toggle') { if (s) delete ST.sel[k]; else ST.sel[k] = { mode: 'full', fingers: 1, fprice: Math.round(c.lo / 10), ext: 0, rows: [{ qty: 1, price: c.lo }] }; }
+      else if (act === 'mode') { s.mode = v; if (v === 'finger') { s.fingers = 1; s.ext = 0; s.fprice = Math.round(s.rows[0].price / 10); } }
+      else if (act === 'fq') s.fingers = +v > 0 ? (s.fingers >= 10 ? 1 : s.fingers + 1) : (s.fingers <= 1 ? 10 : s.fingers - 1);
+      else if (act === 'rq') { const r = s.rows[i]; r.qty = +v > 0 ? (r.qty >= 10 ? 1 : r.qty + 1) : (r.qty <= 1 ? 10 : r.qty - 1); }
+      else if (act === 'rp') s.rows[i].price = +v;
+      else if (act === 'radd') s.rows.push({ qty: 1, price: c.hi });
+      else if (act === 'rdel') s.rows.splice(i, 1);
+      else if (act === 'ext') s.ext = +v > 0 ? (s.ext >= 10 ? 0 : s.ext + 1) : Math.max(0, s.ext - 1);
+      else if (act === 'newopen') { ST.showNew = !ST.showNew; render(); return; }
+      else if (act === 'madd') { const n = $('stMName').value.trim(), p = +$('stMPrice').value || 0; if (!n || !p) return alert('Isi nama dan harga.'); ST.extras.push({ id: 'm' + Date.now(), label: n, price: p, step: ST.step, kind: 'Other' }); }
+      else if (act === 'mdel') ST.extras = ST.extras.filter(x => x.id !== v);
+      else if (act === 'newadd') {
+        const n = $('stNName').value.trim(), p = +$('stNPrice').value || 0, u = $('stNUnit').value, save = $('stNSave').checked;
+        if (!n || !p) return alert('Isi nama dan harga.');
+        const price = K(p) + (u ? '/' + u : '');
+        if (save) {
+          const key = priceKeyFor($('tfArtist').value), want = ST.step === 3 ? /design/i : /add/i;
+          const sec = ((PRICING[key] || { sections: [] }).sections.find(x => want.test(x.name) && !/omakase/i.test(x.name)) || {}).name || (ST.step === 3 ? 'Design' : 'Add-On');
+          b.disabled = true; const { error } = await sb.rpc('ngd_add_price_item', { p_person: key, p_section: sec, p_item: n, p_price: price }); b.disabled = false;
+          if (error) return alert('Tidak bisa disimpan ke daftar harga: ' + error.message);
+          await reloadPricing(); const keep = {}; const old = ST.cat; buildCat();
+          Object.keys(ST.sel).forEach(id => { const oc = old.find(x => x.id === id); const nc = oc && ST.cat.find(x => x.label === oc.label && x.sec === oc.sec); if (nc) keep[nc.id] = ST.sel[id]; }); ST.sel = keep;
+          const nc = ST.cat.find(x => x.label === n && x.sec === sec); if (nc) ST.sel[nc.id] = { mode: 'full', fingers: 1, fprice: Math.round(p / 10), ext: 0, rows: [{ qty: 1, price: p }] };
+        } else ST.extras.push({ id: 'm' + Date.now(), label: n, price: p, step: ST.step, kind: 'Other' });
+        ST.showNew = false;
+      }
+      render(); sync();
+    });
+    $('stWrap').addEventListener('change', e => {
+      const t = e.target; if (!t.dataset || !t.dataset.st) return; const s = ST.sel[t.dataset.k]; if (!s) return;
+      if (t.dataset.st === 'fp') s.fprice = +t.value || 0;
+      if (t.dataset.st === 'rpi') s.rows[+t.dataset.i].price = +t.value || 0;
+      render(); sync();
+    });
+    $('stWrap').addEventListener('input', e => { if (['tfDisc','tfDiscLabel','tfTip','tfDp'].includes(e.target.id)) setTimeout(() => { drawTicker(); if (ST.step === 6) drawPaySummary(); }, 0); if (e.target.id === 'tfCoupon') setTimeout(() => { drawCouponList(); drawTicker(); }, 900); });
+    box.addEventListener('change', e => { if (e.target.name === 'tfRw') setTimeout(drawTicker, 0); });
+    $('tfArtist').addEventListener('change', () => { ST.sel = {}; ST.extras = []; ST.oil = false; window._stOil = false; ST.oilLeft = null; ST.cat = []; render(); sync(); });
+    $('tfClient').addEventListener('change', () => { if (ST.step === 5) drawCoupons(); });
+    box.querySelectorAll('[data-tftype]').forEach(b => b.addEventListener('click', () => { ST.cat = []; ST.sel = {}; if (b.dataset.tftype === 'press_on') ST.step = 2; render(); sync(); }));
+    window._tfPay = null; window._stOil = false;
+    render(); sync();
+  })();
   document.getElementById('tfSave').onclick = async () => {
     if (editT){
       const items = [...rows.querySelectorAll('.tfRow')].map(r => {
@@ -2126,7 +2390,7 @@ function openTreatmentForm(clientId, editT){
     const items = [...rows.querySelectorAll('.tfRow')].map(r => {
       const label = r.querySelector('.tfLabel').value.trim(), qty = +r.querySelector('.tfQty').value||1, unit = +r.querySelector('.tfUnit').value||0;
       const hit = (window._tfSheet||[]).find(s => s.label === label);
-      return { label, qty, unit_price: unit, amount: qty*unit, kind: hit ? hit.sec : 'Other' };
+      return { label, qty, unit_price: unit, amount: qty*unit, kind: hit ? hit.sec : (r.dataset.kind || 'Other') };
     }).filter(i => i.label);
     if (!items.length) return alert('Add at least one item.');
     const artistName = document.getElementById('tfArtist').value;
@@ -2134,7 +2398,7 @@ function openTreatmentForm(clientId, editT){
     const payload = { client_id, treatment_date: document.getElementById('tfDate').value || todayISO(), artist_id: artist ? artist.id : null, artist_name: artistName,
       items, discount_label: document.getElementById('tfDiscLabel').value.trim() || null, discount_amount: +document.getElementById('tfDisc').value || 0,
       voucher_label: document.getElementById('tfVLabel').value.trim() || null, voucher_amount: +document.getElementById('tfVAmt').value || 0,
-      total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
+      total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, pay_method: window._tfPay || null, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
         const R = window._tfReward; if (window._tfType === 'press_on' || !R || !R.opts.length) return null;
         const sel = box.querySelector('input[name="tfRw"]:checked'); const pick = sel && sel.value !== 'none' ? R.opts[+sel.value] : null;
         return { earned: R.earned, use: pick ? (pick.from === 'birthday' ? {from:'birthday', key:pick.key} : pick.from === 'now' ? {from:'now', cycle:pick.cycle} : {from:'saved', cycle:pick.cycle, earned_visit:pick.earned_visit}) : null };
@@ -2143,6 +2407,7 @@ function openTreatmentForm(clientId, editT){
     const { data, error } = await sb.from('ngd_treatments').insert(payload).select().single();
     btn.disabled = false; btn.textContent = window._tfType === 'press_on' ? 'Save press-on order' : 'Save treatment';
     if (error) return alert('Could not save: ' + error.message);
+    if (window._stOil){ const og = await sb.rpc('ngd_artist_oil_give', { p_treatment: data.id }); if (og.error) alert('Treatment saved, but the cuticle oil gift was not recorded: ' + og.error.message); window._stOil = false; }
     const code = document.getElementById('tfCoupon').value.trim();
     if (code){
       const r = await sb.rpc('ngd_redeem_coupon', { p_code: code, p_treatment_id: data.id });
@@ -3837,7 +4102,7 @@ function ciAppealSheet(d){
 function ciDraw(){
   const home = document.getElementById('page-home'); if (!home || !CI) return;
   let card = document.getElementById('ciCard');
-  if (CI.state === 'none') { card && card.remove(); return; }
+  if (CI.state === 'none' || !CI.plan) { card && card.remove(); return; }
   if (!card) { home.insertAdjacentHTML('afterbegin', '<div class="card" id="ciCard"></div>'); card = document.getElementById('ciCard'); }
   const p = CI.plan, a = CI.arrive, ap = CI.appeal;
   const due = p.kind === 'training' ? ct(`Training ${ciMin(p.start_min)} · check in paling lambat ${ciHM(p.due_at)}`, `Training ${ciMin(p.start_min)} · check in by ${ciHM(p.due_at)}`) : ct(`Klien pertama ${ciMin(p.start_min)} · standby paling lambat ${ciHM(p.due_at)}`, `First client ${ciMin(p.start_min)} · standby by ${ciHM(p.due_at)}`);
