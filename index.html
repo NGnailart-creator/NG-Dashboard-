@@ -2143,7 +2143,7 @@ function openTreatmentForm(clientId, editT){
   // ================= STEP-BY-STEP CHECKOUT (new treatments) =================
   if (!editT) (function(){
     const $ = id => document.getElementById(id);
-    const ST = { step: 1, sel: {}, extras: [], oil: false, oilLeft: null, pay: null, showNew: false, cat: [], coupons: [], used: '' };
+    const ST = { step: 0, sel: {}, extras: [], oil: false, oilLeft: null, pay: null, showNew: false, cat: [], coupons: [], used: '' };
     const STEPS = [['remove','Remove','Any removal first?','Tap a box for the full hand. Switch to per finger if needed.'],['base','Base','Choose the base','Overlay with a few extensions? Add them inside the overlay box.'],['design','Design','Add the design','Per-nail items start at 1. Tap + up to 10, then it goes back to 1.'],['addon','Add-on','Any add-ons?','Need two prices for one item? Tap “+ another price”.'],['gift','Gift','Discount or gift?','Client gifts and vouchers are one tap. A code from someone else can be typed.'],['pay','Pay','Review & pay','Check everything, then save.']];
     const K = n => n >= 1000 ? String(+(n / 1000).toFixed(1)).replace('.', ',') + 'K' : String(n);
     const R = n => 'Rp ' + rupiah(Math.round(n));
@@ -2190,6 +2190,7 @@ function openTreatmentForm(clientId, editT){
     const dpRow = $('tfDp').closest('.row'), totRow = $('tfTotal').closest('.row');
     $('tfRows').insertAdjacentHTML('beforebegin', `<div id="stWrap" style="min-width:0; max-width:100%;">
       <div id="stHead" style="position:sticky; top:0; z-index:5; background:var(--surface,#fff); padding:6px 0 8px;">
+        <button id="stWho" data-stgo="0" style="display:flex; width:100%; align-items:center; gap:8px; margin-bottom:8px; padding:9px 12px; border:1px solid var(--hairline); border-radius:12px; background:var(--tint); font:inherit; text-align:left; cursor:pointer;"></button>
         <div id="stPills" style="display:flex; gap:4px; min-width:0;"></div>
         <div style="margin-top:8px; background:#111; color:#FFF7EF; border-radius:14px; padding:9px 11px; display:flex; align-items:center; gap:10px;">
           <div id="stTick" style="flex:1; min-width:0; display:flex; gap:5px; overflow-x:auto; white-space:nowrap; scrollbar-width:none;"></div>
@@ -2200,6 +2201,10 @@ function openTreatmentForm(clientId, editT){
       <div id="stFoot" style="position:sticky; bottom:0; z-index:5; display:flex; gap:8px; padding:10px 0 6px; background:var(--surface,#fff);">
         <button class="btn-ghost tap" id="stBack" style="height:48px; padding:0 18px;">Back</button>
         <button class="btn-primary tap" id="stNext" style="flex:1; height:48px; font-size:13.5px;">Next</button></div></div>`);
+    const grid = $('stWrap').parentElement, cs = document.createElement('div'); cs.id = 'stClientSec'; cs.style.cssText = 'display:grid; gap:8px;';
+    [...grid.children].filter(el => el !== $('stWrap') && (el.compareDocumentPosition($('stWrap')) & Node.DOCUMENT_POSITION_FOLLOWING)).forEach(el => cs.appendChild(el));
+    grid.insertBefore(cs, $('stWrap'));
+    cs.insertAdjacentHTML('afterbegin', '<div style="font-size:19px; font-weight:600;">Who is it for?</div>');
     // gift step: client gifts, code, loyalty reward (moved here), manual discount (moved), artist oil
     $('stGift').innerHTML = `<div style="font-size:19px; font-weight:600;">Discount or gift?</div><div style="font-size:11.5px; color:var(--muted); margin:3px 0 12px;">Client gifts and vouchers are one tap. A code from someone else can be typed.</div>
       <div class="card" style="margin:0 0 10px;"><div style="font-size:13px; font-weight:600;">Gifts & vouchers on this client's account</div><div id="stCpns" style="margin-top:8px;"></div></div>
@@ -2290,7 +2295,16 @@ function openTreatmentForm(clientId, editT){
         <div style="font-size:11px; color:var(--muted); margin-top:3px;">Jatah pribadi untuk diberikan ke klien mana pun${left != null ? ' · sisa ' + left + ' dari 5' : ''}.</div>
         <button class="${ST.oil ? 'btn-primary' : 'btn-ghost'} tap" data-stoil style="width:100%; margin-top:8px; height:42px;" ${!ST.oil && !(ST.oilLeft > 0) ? 'disabled' : ''}>${ST.oil ? '✓ Diberikan · batalkan' : ST.oilLeft > 0 ? 'Berikan satu ke klien ini' : 'Jatah habis — minta owner isi ulang'}</button>`;
     };
+    const drawWho = () => {
+      const sel = $('tfClient'), name = sel.value && sel.value !== '__new' ? sel.options[sel.selectedIndex].text : 'No client yet', d = $('tfDate').value;
+      const warn = /⚠️/.test($('tfLoyalty').textContent);
+      $('stWho').innerHTML = `<span style="flex:1; min-width:0;"><b style="font-size:13px; font-weight:600;">${esc(name)}</b>${window._tfType === 'press_on' ? ' <span style="font-size:10.5px;">· 📦 press-on</span>' : ''}<span style="display:block; font-size:11px; color:var(--muted); margin-top:1px;">${d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : ''} · ${esc($('tfArtist').value)}${warn ? ' · <span style="color:#8A2D1F;">⚠️ cek alergi</span>' : ''}</span></span><span style="font-size:11px; text-decoration:underline;">Ubah</span>`;
+    };
     const render = () => {
+      const c0 = ST.step === 0;
+      $('stClientSec').style.display = c0 ? 'grid' : 'none'; $('stHead').style.display = c0 ? 'none' : '';
+      if (c0) { ['stBody','stGift','stPay'].forEach(id => $(id).style.display = 'none'); $('stBack').style.display = 'none'; $('stNext').style.display = ''; $('stNext').textContent = 'Next · Pilih treatment'; return; }
+      drawWho();
       if (!ST.cat.length) buildCat();
       const tb = box.querySelector('.tfBar'); $('stHead').style.top = (tb ? tb.offsetHeight : 0) + 'px';
       drawPills();
@@ -2312,7 +2326,7 @@ function openTreatmentForm(clientId, editT){
       if (ST.step === 5) { drawCoupons(); drawOil(); }
       if (ST.step === 6) drawPaySummary();
       const sel = ST.step <= 4 && (ST.cat.some(c => c.step === s[0] && ST.sel[c.id]) || ST.extras.some(x => x.step === ST.step));
-      $('stBack').style.display = ST.step > 1 ? '' : 'none';
+      $('stBack').style.display = ST.step > 0 ? '' : 'none';
       $('stNext').style.display = ST.step < 6 ? '' : 'none';
       $('stNext').textContent = ST.step === 1 ? (sel ? 'Next · Base' : 'Tidak remove · Next') : ST.step === 2 ? 'Next · Design' : ST.step === 3 ? (sel ? 'Next · Add-on' : 'Tidak ada desain · Next') : ST.step === 4 ? (sel ? 'Next · Gift' : 'Tidak ada add-on · Next') : 'Next · Review';
       drawTicker();
@@ -2320,8 +2334,9 @@ function openTreatmentForm(clientId, editT){
     // ---- events ----
     $('stWrap').addEventListener('click', async e => {
       const go = e.target.closest('[data-stgo]'); if (go) { ST.step = +go.dataset.stgo; ST.showNew = false; render(); box.scrollTo({ top: $('stWrap').offsetTop - 70, behavior: 'smooth' }); return; }
+      if (e.target.closest('#stNext') && ST.step === 0) { const cv = $('tfClient').value; if (!cv || cv === '__new') return alert('Pilih klien dulu (atau simpan klien baru).'); ST.step = window._tfType === 'press_on' ? 2 : 1; render(); box.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       if (e.target.closest('#stNext')) { ST.step = Math.min(6, ST.step + 1); ST.showNew = false; render(); box.scrollTo({ top: $('stWrap').offsetTop - 70, behavior: 'smooth' }); return; }
-      if (e.target.closest('#stBack')) { ST.step = Math.max(1, ST.step - 1); ST.showNew = false; render(); return; }
+      if (e.target.closest('#stBack')) { ST.step = Math.max(0, ST.step - 1); ST.showNew = false; render(); return; }
       const pay = e.target.closest('[data-stpay]'); if (pay) { ST.pay = ST.pay === pay.dataset.stpay ? null : pay.dataset.stpay; window._tfPay = ST.pay; drawPaySummary(); return; }
       const cp = e.target.closest('[data-stcpn]'); if (cp) { const inp = $('tfCoupon'), on = inp.value.trim().toUpperCase() === cp.dataset.stcpn;
         if (on) { inp.value = ''; $('tfCouponInfo').textContent = ''; $('tfVLabel').value = ''; const va = $('tfVAmt'); va.value = ''; delete va.dataset.auto; recalc(); }
@@ -2369,7 +2384,7 @@ function openTreatmentForm(clientId, editT){
     box.addEventListener('change', e => { if (e.target.name === 'tfRw') setTimeout(drawTicker, 0); });
     $('tfArtist').addEventListener('change', () => { ST.sel = {}; ST.extras = []; ST.oil = false; window._stOil = false; ST.oilLeft = null; ST.cat = []; render(); sync(); });
     $('tfClient').addEventListener('change', () => { if (ST.step === 5) drawCoupons(); });
-    box.querySelectorAll('[data-tftype]').forEach(b => b.addEventListener('click', () => { ST.cat = []; ST.sel = {}; if (b.dataset.tftype === 'press_on') ST.step = 2; render(); sync(); }));
+    box.querySelectorAll('[data-tftype]').forEach(b => b.addEventListener('click', () => { ST.cat = []; ST.sel = {}; if (b.dataset.tftype === 'press_on' && ST.step > 0) ST.step = 2; render(); sync(); }));
     window._tfPay = null; window._stOil = false;
     render(); sync();
   })();
