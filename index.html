@@ -221,18 +221,36 @@ pages.insertAdjacentHTML('beforeend', `
     <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Clients who tapped "Remind me" for their next set. Tag them on Instagram when that month's schedule is posted, then tap Done.</div>
     <div id="redoList" style="margin-top:8px;"></div>
   </div>
-  <div class="card">
+  <div class="card" id="annCard">
     <div class="row" style="justify-content:space-between;">
       <div class="eyebrow" data-i18n="announcements">Announcements</div>
       <button class="btn-ghost tap" id="annAddBtn" style="font-size:10.5px; padding:5px 10px; display:none;" data-i18n="addOwnerOnly">+ Add (owner only)</button>
     </div>
     <div id="annList" style="margin-top:4px;"><div style="font-size:12px; color:var(--muted);">Loading…</div></div>
   </div>
-  <div class="card">
-    <div class="eyebrow" data-i18n="upcomingBirthdays">Upcoming birthdays</div>
+  <div class="card" id="bdayCard">
+    <div class="row" style="gap:6px; align-items:baseline;"><div class="eyebrow" data-i18n="upcomingBirthdays">Upcoming birthdays</div><span id="bdaySum" style="font-size:11px; color:var(--muted);"></span></div>
     <div id="homeBirthdays" style="font-size:13px; margin-top:6px; color:var(--muted);">Loading...</div>
   </div>
 </div>`);
+
+// ---------- HOME: keep it clean, less-used cards fold ----------
+(function(){
+  const st = document.createElement('style');
+  st.textContent = '#page-home .hfold:not(.open) > :not(:first-child){display:none !important;} #page-home .hfold > :first-child{cursor:pointer; position:relative; padding-right:22px;} #page-home .hfold > :first-child::after{content:"▸"; position:absolute; right:0; top:50%; transform:translateY(-50%); font-size:13px; color:var(--muted);} #page-home .hfold.open > :first-child::after{content:"▾";} #page-home .hfold{padding-top:14px; padding-bottom:14px;}';
+  document.head.appendChild(st);
+  const FOLD = ['visitCard','redoCard','annCard','bdayCard','oilCard'];
+  let open = {}; try { open = JSON.parse(localStorage.getItem('ngd-home-open') || '{}'); } catch(_) {}
+  const apply = () => FOLD.forEach(id => { const c = document.getElementById(id); if (!c) return; c.classList.add('hfold'); c.classList.toggle('open', !!open[id]); });
+  window.applyHomeFold = apply; apply(); setInterval(apply, 2500);
+  document.addEventListener('click', e => {
+    const c = e.target.closest('#page-home .hfold'); if (!c) return;
+    const head = c.firstElementChild; if (!head || !head.contains(e.target)) return;
+    if (e.target.closest('button, a, input, select') && !e.target.closest('.eyebrow')) return;
+    open[c.id] = !c.classList.contains('open'); c.classList.toggle('open', open[c.id]);
+    try { localStorage.setItem('ngd-home-open', JSON.stringify(open)); } catch(_) {}
+  });
+})();
 
 // ---------- CLIENTS ----------
 let clients = []; // loaded from ngd_clients
@@ -1447,8 +1465,20 @@ showPage('home');
 
   const bdayEl = document.getElementById('homeBirthdays');
   if (bdayEl){
-    const withBday = clients.filter(c => c.birthday && c.birthday !== '—');
-    bdayEl.innerHTML = withBday.length ? withBday.map(c => `🎂 ${c.name} — ${c.birthday}`).join('<br>') : 'No client birthdays saved yet.';
+    window.drawBirthdays = () => {
+      const t0 = new Date(); t0.setHours(0,0,0,0); const id = currentLang === 'id';
+      const list = clients.map(c => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(String(c.birthday || '')); if (!m) return null;
+        let nx = new Date(t0.getFullYear(), +m[2] - 1, +m[3]); if (nx < t0) nx = new Date(t0.getFullYear() + 1, +m[2] - 1, +m[3]);
+        return { c, nx, days: Math.round((nx - t0) / 86400000), age: nx.getFullYear() - +m[1] }; }).filter(Boolean).sort((a, b) => a.days - b.days);
+      const when = d => d === 0 ? (id ? '🎉 hari ini' : '🎉 today') : d === 1 ? (id ? 'besok' : 'tomorrow') : (id ? d + ' hari lagi' : 'in ' + d + ' days');
+      const row = x => `<div class="row" style="justify-content:space-between; padding:5px 0; border-top:1px dotted var(--hairline); color:var(--text);"><span>🎂 ${esc(x.c.name)}</span><span style="font-size:11.5px; color:${x.days <= 7 ? 'var(--text)' : 'var(--muted)'}; ${x.days <= 7 ? 'font-weight:600;' : ''}">${x.nx.toLocaleDateString(id ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'short' })} · ${when(x.days)}</span></div>`;
+      const soon = list.filter(x => x.days <= 45), rest = list.filter(x => x.days > 45);
+      bdayEl.innerHTML = !list.length ? (id ? 'Belum ada ulang tahun klien.' : 'No client birthdays saved yet.')
+        : (soon.length ? soon.map(row).join('') : `<div style="font-size:12px;">${id ? 'Tidak ada ulang tahun dalam 45 hari ke depan.' : 'No birthdays in the next 45 days.'}</div>`)
+          + (rest.length ? `<details style="margin-top:6px;"><summary style="font-size:11px; cursor:pointer;">${id ? 'Lihat semua' : 'Show all'} (${rest.length})</summary>${rest.map(row).join('')}</details>` : '');
+      const sum = document.getElementById('bdaySum'); if (sum) sum.textContent = list.length ? '· ' + list[0].c.name + ' ' + when(list[0].days) : '';
+    };
+    drawBirthdays();
   }
 })();
 
