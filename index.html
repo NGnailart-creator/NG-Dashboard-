@@ -258,7 +258,7 @@ function mapClientRow(r){
   return { id:r.id, name:r.name, callName:r.call_name||'', birthday:r.birthday||'—', visits:r.visits||0, last:r.last_visit||'—', artist:r.artist||'—',
     pref:r.pref||[], rating:r.rating||5, note:r.note||'',
     sharedNote:r.shared_note || '', username:r.username||'', hasLogin:!!r.user_id, mustSetPin:!!r.must_set_pin, clientNote:r.client_note||'', birthdayRaw:r.birthday||'',
-    sensitivity:r.sensitivity||'', clientAllergy:r.client_allergy||'', achievements:r.achievements||{}, achReq:r.ach_requests||{}, photo:r.photo_path||null, savedRewards:r.saved_rewards||[], phone:r.phone||'', instagram:r.instagram||'', area:r.area||'', referral:r.referral||'', referralDetail:r.referral_detail||'', firstVisit:r.first_visit||'' };
+    sensitivity:r.sensitivity||'', clientAllergy:r.client_allergy||'', achievements:r.achievements||{}, vipSince:r.vip_since||null, achReq:r.ach_requests||{}, photo:r.photo_path||null, savedRewards:r.saved_rewards||[], phone:r.phone||'', instagram:r.instagram||'', area:r.area||'', referral:r.referral||'', referralDetail:r.referral_detail||'', firstVisit:r.first_visit||'' };
 }
 let CLIENT_PHOTO_URLS = {};
 // Client photos are kept on this phone (Cache Storage): each photo is downloaded from the server only once.
@@ -290,7 +290,7 @@ function clientCardHtml(c, forceOpen){
   if (!open) return `
   <div class="card tap" id="cl-${c.id}" data-cltoggle="${c.id}" style="cursor:pointer; padding-top:12px; padding-bottom:12px;">
     <div class="row" style="gap:12px; align-items:center;">${av}
-      <div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:14.5px;">${esc(c.name)}${c.callName ? ` <span style="font-weight:400; color:var(--muted);">“${esc(c.callName)}”</span>` : ''} ${flags}</div>
+      <div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:14.5px;">${esc(c.name)}${c.callName ? ` <span style="font-weight:400; color:var(--muted);">“${esc(c.callName)}”</span>` : ''}${c.vipSince ? ' <span title="VIP client" style="font-size:9px; font-weight:600; letter-spacing:.12em; padding:2px 7px; border-radius:999px; background:linear-gradient(135deg,#f4f4f4,#b9bcc1 35%,#fff 55%,#9ea2a8); color:#222; vertical-align:2px;">VIP</span>' : ''} ${flags}</div>
         ${sub ? `<div style="font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sub}</div>` : ''}</div>
       <div class="tag" style="flex:none;">${c.visits} visits</div><span style="color:var(--muted); font-size:14px;">›</span>
     </div>
@@ -2153,15 +2153,23 @@ function openTreatmentForm(clientId, editT){
   document.getElementById('tfCoupon').addEventListener('input', e => {
     clearTimeout(couponTimer);
     const code = e.target.value.trim().toUpperCase(), info = document.getElementById('tfCouponInfo');
-    if (code.length < 4){ info.textContent = ''; return; }
+    window._cpnKind = null; if (code.length < 4){ info.textContent = ''; return; }
     couponTimer = setTimeout(async () => {
-      const { data } = await sb.from('ngd_coupons').select('code,title_en,value_text,status,expires_on,client_id').eq('code', code).maybeSingle();
+      const { data } = await sb.from('ngd_coupons').select('code,kind,title_en,value_text,status,expires_on,client_id').eq('code', code).maybeSingle();
       if (!data){ info.innerHTML = '❌ Code not found'; return; }
+      if (data.kind === 'vip_friend' && data.status === 'active'){
+        const selId = document.getElementById('tfClient').value, sc = clients.find(c => c.id === selId), owner = (clients.find(c => c.id === data.client_id)||{}).name || 'a VIP client';
+        if (selId === data.client_id){ info.innerHTML = `❌ This is ${esc(owner)}'s friend code. It's for a new client, not for her.`; return; }
+        if (sc && sc.visits > 1){ info.innerHTML = `❌ Friend code from ${esc(owner)} is only for a client's first visit. ${esc(sc.name)} has ${sc.visits} visits.`; return; }
+      }
       const who = (clients.find(c => c.id === data.client_id)||{}).name || '—';
       const expired = data.expires_on && data.expires_on < todayISO();
       info.innerHTML = data.status !== 'active' ? `❌ Already ${esc(data.status)}` : expired ? `❌ Expired on ${esc(data.expires_on)}`
         : `✓ <b>${esc(data.title_en||'Coupon')}</b>${data.value_text ? ' — ' + esc(data.value_text) : ''} · for ${esc(who)}. Dipakai saat disimpan. Nilainya otomatis terisi di kolom Voucher (bisa diubah).`;
       if (data.status === 'active' && !expired){
+        window._cpnKind = data.kind;
+        if (data.kind === 'vip') info.innerHTML += '<br>⚠️ VIP 5% can\'t be combined with a loyalty reward or the birthday discount. Pick “No reward this visit”.';
+        if (data.kind === 'vip_friend') info.innerHTML += '<br>Friend code: only for this client\'s first visit.';
         const vl = document.getElementById('tfVLabel'), va = document.getElementById('tfVAmt'), v = String(data.value_text || '');
         vl.value = (data.title_en || 'Voucher').replace(/^Pick a gift:\s*/i, '').replace(/\.$/, '');
         const pct = /(\d+(?:[.,]\d+)?)\s*%/.exec(v), rp = /rp\s*([\d.]+)/i.exec(v), nails = /\((\d+)\s*nails?\)/i.exec(v);
@@ -2304,8 +2312,8 @@ function openTreatmentForm(clientId, editT){
     const drawCoupons = async () => {
       const cid = $('tfClient').value, el = $('stCpns');
       if (!cid || cid === '__new') { el.innerHTML = '<div style="font-size:11.5px; color:var(--muted);">Pilih klien dulu.</div>'; return; }
-      const { data } = await sb.from('ngd_coupons').select('code,title_en,value_text,expires_on').eq('client_id', cid).eq('status', 'active').order('created_at');
-      ST.coupons = (data || []).filter(k => !k.expires_on || k.expires_on >= todayISO());
+      const { data } = await sb.from('ngd_coupons').select('code,kind,title_en,value_text,expires_on').eq('client_id', cid).eq('status', 'active').order('created_at');
+      ST.coupons = (data || []).filter(k => k.kind !== 'vip_friend' && (!k.expires_on || k.expires_on >= todayISO()));
       drawCouponList();
     };
     const drawCouponList = () => {
@@ -2456,6 +2464,7 @@ function openTreatmentForm(clientId, editT){
         const sel = box.querySelector('input[name="tfRw"]:checked'); const pick = sel && sel.value !== 'none' ? R.opts[+sel.value] : null;
         return { earned: R.earned, use: pick ? (pick.from === 'birthday' ? {from:'birthday', key:pick.key} : pick.from === 'now' ? {from:'now', cycle:pick.cycle} : {from:'saved', cycle:pick.cycle, earned_visit:pick.earned_visit}) : null };
       })() };
+    if (window._cpnKind === 'vip' && document.getElementById('tfCoupon').value.trim() && payload.reward && payload.reward.use) return alert('VIP 5% can\'t be combined with a loyalty reward or the birthday discount.\n\nChoose “No reward this visit”, or remove the VIP code.');
     const btn = document.getElementById('tfSave'); btn.disabled = true; btn.textContent = 'Saving…';
     const { data, error } = await sb.from('ngd_treatments').insert(payload).select().single();
     btn.disabled = false; btn.textContent = window._tfType === 'press_on' ? 'Save press-on order' : 'Save treatment';
