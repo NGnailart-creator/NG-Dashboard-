@@ -4015,8 +4015,8 @@ function revMonthVal(){ const el = document.getElementById('revMonth'); if (!el.
 async function loadReview(){
   const list = document.getElementById('revList'); if (!list) return;
   document.getElementById('revEyebrow').textContent = revT('Evaluasi bulanan', 'Monthly review');
-  document.getElementById('revTitle').textContent = revT('Ketepatan posting', 'Posting on time');
-  document.getElementById('revRule').textContent = revT('Tepat waktu = harga dan foto selesai paling lambat 15 menit sebelum klien berikutnya, atau jam 20.00 untuk klien terakhir.', 'On time = price and photos done by 15 min before the next client, or 20.00 for the last client.');
+  document.getElementById('revTitle').textContent = revT('Evaluasi tim', 'Team review');
+  document.getElementById('revRule').textContent = revT('📤 Posting tepat waktu = harga dan foto selesai paling lambat 15 menit sebelum klien berikutnya, atau jam 20.00 untuk klien terakhir.', '📤 Posting on time = price and photos done by 15 min before the next client, or 20.00 for the last client.');
   list.innerHTML = '<div class="card" style="font-size:12px; color:var(--muted);">…</div>';
   const { data, error } = await sb.rpc('ngd_punctuality', { p_month: revMonthVal() });
   if (error){ list.innerHTML = `<div class="card" style="font-size:12px; color:#B0566A;">${esc(error.message)}</div>`; return; }
@@ -4024,9 +4024,10 @@ async function loadReview(){
 }
 function drawReview(){
   const list = document.getElementById('revList'), d = REV; if (!d) return;
+  document.querySelectorAll('#evalPeople [data-rev]').forEach(x => x.remove());
   const mName = new Date(d.month + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { month:'long', year:'numeric' });
   const startNote = d.month < d.start.slice(0,7) + '-01' ? '' : (d.month.slice(0,7) === d.start.slice(0,7) ? revT(`Mulai dihitung ${new Date(d.start + 'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short'})}.`, `Counted from ${new Date(d.start + 'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}.`) : '');
-  if (!(d.people||[]).length){ list.innerHTML = `<div class="card" style="font-size:12px; color:var(--muted);">${revT('Belum ada data.', 'No data yet.')}</div>`; return; }
+  if (!(d.people||[]).length){ list.innerHTML = ''; if (window.evalGroup) evalGroup(); return; }
   list.innerHTML = d.people.map(p => {
     const done = p.on_time + p.late, total = done + p.overdue, pct = total ? Math.round(p.on_time / total * 100) : null;
     const mood = !total ? revT('Belum ada treatment yang dihitung bulan ini.', 'No treatments counted this month yet.')
@@ -4064,6 +4065,7 @@ function drawReview(){
         <div class="${isOwner ? 'printonly' : ''}" style="font-size:12px; margin-top:4px; ${isOwner ? 'display:none;' : ''}">${esc(p.target||'') || '<span style="color:var(--muted);">–</span>'}</div>
         ${isOwner ? `<button class="btn-primary tap noprint" data-revsave="${p.artist_id}" style="width:100%; margin-top:8px; font-size:11.5px; padding:9px;">${revT('Simpan catatan', 'Save note')}</button>` : ''}
       </div></div>`; }).join('');
+  if (window.evalGroup) evalGroup();
 }
 document.addEventListener('change', e => { if (e.target.id === 'revMonth') loadReview(); });
 // ---------- TEAM CHECK-IN, CLOSING & CLIENT REMINDERS ----------
@@ -4216,15 +4218,16 @@ window.loadCiEval = async function(){
   if (!['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)) return;
   const { data, error } = await sb.rpc('ngd_checkin_month', { p_month: revMonthVal() });
   if (error) { box.innerHTML = ''; return; }
+  document.querySelectorAll('#evalPeople [data-cip]').forEach(x => x.remove()); window.CIDATA = data;
   const fd = x => new Date(x + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const stx = i => i.status === 'on_time' ? '✅ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'approved' ? '☑️ ' + ct('Banding diterima · tidak telat', 'Appeal approved · on time') : i.status === 'late' ? '⏰ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'pending' ? '⏳ ' + ct(`batas ${i.due}`, `due ${i.due}`) : '😢 ' + ct(`Tidak check-in (batas ${i.due})`, `No check-in (due ${i.due})`);
   const box2 = (n, l) => `<div class="stat"><div class="num">${n}</div><div class="label">${l}</div></div>`;
-  let html = `<div class="card" style="margin-top:6px;"><div class="eyebrow">${ct('Evaluasi bulanan', 'Monthly review')}</div><div class="title">${ct('Check-in & standby', 'Check-in & standby')}</div>
-    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Pagi: standby 15 menit sebelum klien. Siang/sore: 30 menit sebelum. Training: tepat jam mulai. Check-in dibuka 1 jam sebelum, ditutup 5 menit sebelum klien. Closing paling lambat 19:00.', 'Morning: standby 15 min before the client. Afternoon/evening: 30 min before. Training: by the start time. Check-in opens 1 h before and closes 5 min before the client. Closing by 19:00.')}</div></div>`;
+  let html = `<details class="card ciRules" style="margin-top:6px;"><summary style="font-size:12px; font-weight:600; cursor:pointer;">ℹ️ ${ct('Aturan check-in & standby', 'Check-in & standby rules')}</summary>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Pagi: standby 15 menit sebelum klien. Siang/sore: 30 menit sebelum. Training: tepat jam mulai. Check-in dibuka 1 jam sebelum, ditutup 5 menit sebelum klien. Closing paling lambat 19:00.', 'Morning: standby 15 min before the client. Afternoon/evening: 30 min before. Training: by the start time. Check-in opens 1 h before and closes 5 min before the client. Closing by 19:00.')}</div></details>`;
   html += (data.people || []).map(p => {
     const counted = p.on_time + p.approved + p.late + p.missed, pct = counted ? Math.round((p.on_time + p.approved) / counted * 100) : null;
     const appeals = (p.items || []).filter(i => i.appeal);
-    return `<div class="card"><div class="title" style="font-size:15px;">${esc(p.name)}</div>
+    return `<div class="card" data-cip="${p.staff_id}"><div class="eyebrow">${ct('Check-in & standby', 'Check-in & standby')}</div>
       <div class="row" style="gap:6px; margin-top:10px;">${box2('✅ ' + (p.on_time + p.approved), ct('Tepat waktu', 'On time'))}${box2('⏰ ' + p.late, ct('Terlambat', 'Late'))}${box2('😢 ' + p.missed, ct('Tidak check-in', 'Missed'))}</div>
       <div class="row" style="gap:6px; margin-top:6px;">${box2(pct == null ? '–' : pct + '%', ct('Tepat waktu', 'On time rate'))}${box2(p.avg_early ? p.avg_early + ct(' mnt', ' min') : '–', ct('Rata-rata lebih awal', 'Avg. early'))}${box2('🔒 ' + p.closed, ct('Closing tercatat', 'Closings logged'))}</div>
       ${appeals.map(i => `<div style="margin-top:8px; border:1px solid ${i.appeal.status === 'pending' ? '#B0566A' : 'var(--hairline)'}; border-radius:12px; padding:9px 11px; font-size:12px;">
@@ -4236,7 +4239,8 @@ window.loadCiEval = async function(){
       ${(p.items || []).length ? `<details style="margin-top:8px;"><summary style="font-size:11px; color:var(--muted); cursor:pointer;">${ct('Rincian per hari', 'Per day')} (${p.items.length})</summary>${p.items.map(i => `<div class="row" style="justify-content:space-between; font-size:11.5px; padding:4px 0; border-top:1px dotted var(--hairline);"><span>${fd(i.d)}${i.kind === 'training' ? ' · training' : ''}</span><span>${stx(i)}${i.closing != null ? ' · 🔒' : ''}</span></div>${p.staff_id === currentUser.id && (i.status === 'late' || i.status === 'missed') && !i.appeal ? `<button class="btn-ghost tap" data-ciappeal="${i.d}" style="width:100%; font-size:11px; margin:2px 0 6px;">${ct('Ajukan banding / beri alasan', 'Appeal / give a reason')}</button>` : ''}`).join('')}</details>` : ''}
     </div>`; }).join('');
   if (data.admin) { const a = data.admin;
-    html += `<div class="card"><div class="title" style="font-size:15px;">${ct('Falah · reminder klien', 'Falah · client reminders')}</div>
+    const adm = people.find(x => x.role === 'Admin');
+    html += `<div class="card" data-cip="${adm ? adm.id : 'admin'}"><div class="eyebrow">${ct('Reminder klien', 'Client reminders')}</div>
       <div class="row" style="gap:6px; margin-top:10px;">${box2(`${a.h1_on_time}/${a.h1_total}`, ct('Reminder H-1 tepat waktu', 'Day-before on time'))}${box2(a.h1_late, ct('H-1 telat', 'Day-before late'))}${box2(a.h1_missed, ct('H-1 terlewat', 'Day-before missed'))}</div>
       <div class="row" style="gap:6px; margin-top:6px;">${box2(`${a.ll_on_time}/${a.ll_total}`, ct('Batas telat tepat waktu', 'Late-limit on time'))}${box2(a.ll_late, ct('Telat', 'Late'))}${box2(a.ll_missed, ct('Terlewat', 'Missed'))}</div></div>`; }
   if (isOwner) {
@@ -4256,7 +4260,44 @@ window.loadCiEval = async function(){
       ${arts.map(trRow).join('')}</div>`;
   }
   box.innerHTML = html;
+  if (window.evalGroup) evalGroup();
 };
+// ----- Evaluasi: one collapsible section per person -----
+window.EV_OPEN = window.EV_OPEN || new Set();
+window.evalGroup = function(){
+  const page = document.getElementById('page-review'), list = document.getElementById('revList'); if (!page || !list) return;
+  let wrap = document.getElementById('evalPeople'); if (!wrap) { list.insertAdjacentHTML('beforebegin', '<div id="evalPeople"></div>'); wrap = document.getElementById('evalPeople'); }
+  const me = currentUser.id, own = isOwner, R = (REV && REV.people) || [], C = (window.CIDATA && CIDATA.people) || [], A = window.CIDATA && CIDATA.admin;
+  const adm = people.find(x => x.role === 'Admin');
+  const ppl = [];
+  const add = (id, name, role) => { if (!id || ppl.some(x => x.id === id)) return; if (!own && id !== me) return; ppl.push({ id, name, role }); };
+  R.forEach(p => add(p.artist_id, p.name, (people.find(x => x.id === p.artist_id) || {}).role || ''));
+  C.forEach(p => add(p.staff_id, p.name, (people.find(x => x.id === p.staff_id) || {}).role || ''));
+  if (A && adm) add(adm.id, adm.name, 'Admin');
+  ppl.sort((a, b) => (a.role === 'Admin') - (b.role === 'Admin') || a.name.localeCompare(b.name));
+  const keep = {}; ppl.forEach(p => { keep[p.id] = [...document.querySelectorAll(`[data-rev="${p.id}"], [data-cip="${p.id}"]`)]; });
+  document.querySelectorAll('[data-rev], [data-cip]').forEach(el => { if (!ppl.some(p => keep[p.id].includes(el))) el.remove(); });
+  wrap.innerHTML = '';
+  if (!own && ppl.length === 1) EV_OPEN.add(ppl[0].id);
+  ppl.forEach(p => {
+    const r = R.find(x => x.artist_id === p.id), c = C.find(x => x.staff_id === p.id);
+    const chips = [];
+    if (r) { const t = r.on_time + r.late + r.overdue; chips.push(['📤', ct('Posting', 'Posting'), t ? Math.round(r.on_time / t * 100) + '%' : '–']); }
+    if (c) { const t = c.on_time + c.approved + c.late + c.missed; chips.push(['🕗', 'Check-in', t ? Math.round((c.on_time + c.approved) / t * 100) + '%' : '–']); if (c.appeals_pending) chips.push(['❗', ct('Banding', 'Appeals'), c.appeals_pending]); }
+    if (p.role === 'Admin' && A) { const t = A.h1_total + A.ll_total; chips.push(['💌', 'Reminder', t ? Math.round((A.h1_on_time + A.ll_on_time) / t * 100) + '%' : '–']); }
+    const open = EV_OPEN.has(p.id);
+    const sec = document.createElement('div'); sec.className = 'card'; sec.style.padding = '0'; sec.style.overflow = 'hidden';
+    sec.innerHTML = `<button class="tap" data-evtog="${p.id}" style="display:block; width:100%; padding:14px 16px; border:0; background:transparent; font:inherit; text-align:left; cursor:pointer;">
+      <span style="display:flex; align-items:baseline; gap:8px;"><b style="font-size:16px; font-weight:600;">${esc(p.name)}</b><span style="flex:1; font-size:10.5px; color:var(--muted);">${esc(p.role || '')}</span><span data-evarrow style="font-size:13px; color:var(--muted);">${open ? '▾' : '▸'}</span></span>
+      <span style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;">${chips.map(([i, l, v]) => `<span style="font-size:10.5px; background:var(--tint); border-radius:999px; padding:4px 9px; white-space:nowrap;">${i} ${l} <b>${v}</b></span>`).join('')}</span></button><div data-evbody="${p.id}" style="${open ? '' : 'display:none;'} padding:0 10px 4px;"></div>`;
+    wrap.appendChild(sec);
+    const body = sec.querySelector('[data-evbody]');
+    keep[p.id].sort((a, b) => (a.dataset.rev ? 0 : 1) - (b.dataset.rev ? 0 : 1)).forEach(el => { el.style.margin = '0 0 10px'; body.appendChild(el); });
+    if (!body.children.length) body.innerHTML = `<div style="font-size:12px; color:var(--muted); padding:0 6px 12px;">${ct('Belum ada data bulan ini.', 'No data this month yet.')}</div>`;
+  });
+  list.style.display = 'none';
+};
+document.addEventListener('click', e => { const t = e.target.closest('[data-evtog]'); if (!t) return; const id = t.dataset.evtog; if (EV_OPEN.has(id)) EV_OPEN.delete(id); else EV_OPEN.add(id); const b = document.querySelector(`[data-evbody="${id}"]`); if (b) b.style.display = EV_OPEN.has(id) ? '' : 'none'; const ar = t.querySelector('[data-evarrow]'); if (ar) ar.textContent = EV_OPEN.has(id) ? '▾' : '▸'; });
 document.addEventListener('click', async e => {
   const chg = e.target.closest('[data-cichange]'); if (chg) { e.preventDefault(); const bx = document.querySelector(`[data-cichoices="${chg.dataset.cichange}"]`); if (bx) bx.style.display = bx.style.display === 'none' ? '' : 'none'; return; }
   const dec = e.target.closest('[data-cidec]'); if (dec) { const [s, d, st] = dec.dataset.cidec.split('|'); dec.disabled = true; const { error } = await sb.rpc('ngd_checkin_decide2', { p_staff: s, p_d: d, p_status: st }); if (error) alert(error.message); return loadCiEval(); }
