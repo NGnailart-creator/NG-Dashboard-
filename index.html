@@ -3946,7 +3946,40 @@ async function openSetViewer(clientId, focusId){
         ${x.seen_at ? (idl ? `👀 Sudah dilihat klien ${when(x.seen_at)}` : `👀 Seen by the client ${when(x.seen_at)}`) : (idl ? '🙈 Belum dibuka klien' : '🙈 Not opened yet')}
         · ⬇️ ${x.downloads||0}× ${idl ? 'diunduh' : 'downloaded'}
         · ${live ? (idl ? `foto tersedia sampai ${when(x.expires_at)}` : `photos until ${when(x.expires_at)}`) : (idl ? 'foto sudah kedaluwarsa' : 'photos expired')}</div>
-      ${ngvReceipt(x, urls)}</div>`; }).join('');
+      ${ngvReceipt(x, urls)}
+      ${live ? `<div style="margin-top:10px; border:1px solid var(--hairline); border-radius:14px; padding:10px 12px;">
+        <div style="font-size:12px; font-weight:600; color:var(--text);">${idl ? 'Ganti / tambah foto' : 'Replace / add photos'} <span style="font-weight:400; color:var(--muted);">(${idl ? 'maks. 3' : 'max 3'})</span></div>
+        <div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${idl ? 'Klien langsung melihat foto barunya.' : 'The client sees the new photo right away.'}</div>
+        <div style="display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; margin-top:8px;">
+          ${[0,1,2].map(k => { const ph = (x.photos||[])[k]; return ph
+            ? `<label style="position:relative; aspect-ratio:1/1; border-radius:10px; overflow:hidden; cursor:pointer; background:var(--tint); display:block;">${urls[ph] ? `<img src="${urls[ph]}" alt="" style="width:100%; height:100%; object-fit:cover;">` : ''}<span style="position:absolute; left:4px; right:4px; bottom:4px; background:rgba(17,17,17,.8); color:#fff; font-size:10px; text-align:center; border-radius:999px; padding:4px 0;">${idl ? 'Ganti' : 'Replace'}</span><input type="file" accept="image/*" data-setrep="${x.id}|${k}" style="display:none;">${(x.photos||[]).length > 1 ? `<button data-setdel="${x.id}|${k}" aria-label="${idl ? 'Hapus foto' : 'Delete photo'}" style="position:absolute; top:4px; right:4px; width:26px; height:26px; border-radius:50%; border:0; background:rgba(17,17,17,.8); color:#fff; font-size:13px; line-height:1; cursor:pointer;">✕</button>` : ''}</label>`
+            : (k === (x.photos||[]).length ? `<label style="aspect-ratio:1/1; border-radius:10px; border:1.5px dashed var(--hairline); display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--muted); cursor:pointer;">+ ${idl ? 'Foto' : 'Photo'}<input type="file" accept="image/*" data-setrep="${x.id}|${k}" style="display:none;"></label>` : '<div></div>'); }).join('')}
+        </div><div data-setrepmsg="${x.id}" style="font-size:11px; margin-top:6px; color:var(--muted);"></div></div>` : ''}</div>`; }).join('');
+  ov.addEventListener('click', async e => {
+    const del = e.target.closest('[data-setdel]'); if (!del) return; e.preventDefault(); e.stopPropagation();
+    if (!confirm(idl ? 'Hapus foto ini dari Today\'s Set klien?' : "Delete this photo from the client's Today's Set?")) return;
+    const [sid, k] = del.dataset.setdel.split('|'), set = data.find(x => x.id === sid), msg = ov.querySelector(`[data-setrepmsg="${sid}"]`);
+    const photos = (set.photos || []).slice(), old = photos.splice(+k, 1)[0];
+    const upd = await sb.from('ngd_sets').update({ photos }).eq('id', sid).select('id');
+    if (upd.error || !(upd.data || []).length) { msg.style.color = '#B0566A'; msg.textContent = upd.error ? upd.error.message : (idl ? 'Tidak punya akses untuk set ini.' : 'No access to this set.'); return; }
+    if (old) await sb.storage.from(SET_BUCKET).remove([old]);
+    ov.remove(); openSetViewer(clientId, sid);
+  }, true);
+  ov.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-setrep]'); if (!inp || !inp.files || !inp.files[0]) return;
+    const [sid, k] = inp.dataset.setrep.split('|'), set = data.find(x => x.id === sid), msg = ov.querySelector(`[data-setrepmsg="${sid}"]`);
+    msg.style.color = 'var(--muted)'; msg.textContent = idl ? 'Mengunggah…' : 'Uploading…';
+    try {
+      const blob = await resizeImage(inp.files[0], 1440, 0.85);
+      const path = `sets/${sid}/r${Date.now()}-${+k + 1}.${extFor(blob)}`;
+      const up = await sb.storage.from(SET_BUCKET).upload(path, blob, { contentType: blob.type, upsert: true }); if (up.error) throw up.error;
+      const photos = (set.photos || []).slice(); const old = photos[+k]; photos[+k] = path;
+      const upd = await sb.from('ngd_sets').update({ photos: photos.slice(0, 3), seen_at: null }).eq('id', sid).select('id');
+      if (upd.error) throw upd.error; if (!(upd.data || []).length) throw new Error(idl ? 'Hanya nail artist yang mengirim set ini atau owner/admin yang bisa mengganti foto.' : 'Only the nail artist who sent this set, or the owner/admin, can change its photos.');
+      if (old) await sb.storage.from(SET_BUCKET).remove([old]);
+      ov.remove(); openSetViewer(clientId, sid);
+    } catch (err) { msg.style.color = '#B0566A'; msg.textContent = (err && err.message) || String(err); }
+  });
   if (focusId){ const el = body.querySelector(`[data-ngvset="${focusId}"]`); if (el) el.scrollIntoView({ block:'start' }); }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-viewsets]'); if (b){ e.stopPropagation(); openSetViewer(b.dataset.viewsets, b.dataset.viewset || null); } });
@@ -4184,7 +4217,7 @@ async function rmLoad(){
   RM = data; rmDraw();
 }
 function rmDraw(){
-  const home = document.getElementById('page-home'); if (!home || !RM) return;
+  const home = document.getElementById('page-home'); if (!home || !RM || !Array.isArray(RM.tomorrow)) return;
   let card = document.getElementById('rmCard');
   if (!RM.tomorrow.length && !RM.today_list.length) { card && card.remove(); return; }
   if (!card) { const anchor = document.getElementById('ciCard'); (anchor || home.firstElementChild).insertAdjacentHTML(anchor ? 'afterend' : 'beforebegin', '<div class="card" id="rmCard"></div>'); card = document.getElementById('rmCard'); }
