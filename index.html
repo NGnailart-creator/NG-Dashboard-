@@ -2144,7 +2144,16 @@ function openTreatmentForm(clientId, editT){
     if (!pick){ if (lab.dataset.auto){ lab.value=''; amt.value=''; delete lab.dataset.auto; } recalc(); return; }
     lab.value = pick.from === 'birthday' ? 'Birthday 10% off' : 'Loyalty ' + rewardName(pick.cycle).replace(/^Stamp/, 'stamp'); lab.dataset.auto = '1';
     let sub = 0; rows.querySelectorAll('.tfRow').forEach(r => { sub += (+r.querySelector('.tfQty').value||0) * (+r.querySelector('.tfUnit').value||0); });
-    if (pick.from === 'birthday') amt.value = Math.round(sub * 0.10); else if (pick.cycle === 8) amt.value = Math.round(sub * 0.15); else if (!fromItems) amt.value = '';
+    if (pick.from === 'birthday') amt.value = Math.round(sub * 0.10); else if (pick.cycle === 8) amt.value = Math.round(sub * 0.15);
+    else if (pick.cycle === 10){
+      // free basic gel; overlay / extension: minus the basic gel price
+      const pk = priceKeyFor(document.getElementById('tfArtist').value); let basic = 0;
+      ((PRICING[pk] || { sections: [] }).sections).forEach(sc => sc.items.forEach(it => { if (!basic && /basic nail gel/i.test(it.label || '')) basic = parsePrice(it.price); }));
+      let baseSum = 0; rows.querySelectorAll('.tfRow').forEach(r => { const l = r.querySelector('.tfLabel').value || ''; if (/gel|overlay|extension/i.test(l) && !/remove|design|art|omakase/i.test(l)) baseSum += (+r.querySelector('.tfQty').value||0) * (+r.querySelector('.tfUnit').value||0); });
+      lab.value = 'Loyalty stamp 10: free basic gel';
+      amt.value = basic && baseSum ? Math.min(basic, baseSum) : (fromItems ? amt.value : '');
+    }
+    else if (!fromItems) amt.value = '';
     recalc();
   };
   box.addEventListener('change', e => { if (e.target.name === 'tfRw'){ applyReward(); const R = window._tfReward, v = e.target.value; if (v !== 'none' && R.opts[+v].cycle !== 8 && R.opts[+v].from !== 'birthday') document.getElementById('tfDisc').focus(); } });
@@ -2464,6 +2473,7 @@ function openTreatmentForm(clientId, editT){
         const sel = box.querySelector('input[name="tfRw"]:checked'); const pick = sel && sel.value !== 'none' ? R.opts[+sel.value] : null;
         return { earned: R.earned, use: pick ? (pick.from === 'birthday' ? {from:'birthday', key:pick.key} : pick.from === 'now' ? {from:'now', cycle:pick.cycle} : {from:'saved', cycle:pick.cycle, earned_visit:pick.earned_visit}) : null };
       })() };
+    if (payload.reward && payload.reward.use && payload.reward.use.from !== 'birthday' && [2,5,10].includes(payload.reward.use.cycle) && !(+payload.discount_amount)) return alert('A loyalty reward is picked, but the discount is still Rp 0.\n\nFill in the reward amount in the Gift step before saving.');
     if (window._cpnKind === 'vip' && document.getElementById('tfCoupon').value.trim() && payload.reward && payload.reward.use) return alert('VIP 5% can\'t be combined with a loyalty reward or the birthday discount.\n\nChoose “No reward this visit”, or remove the VIP code.');
     const btn = document.getElementById('tfSave'); btn.disabled = true; btn.textContent = 'Saving…';
     const { data, error } = await sb.from('ngd_treatments').insert(payload).select().single();
