@@ -4434,7 +4434,13 @@ function renderHome(){
   document.getElementById('homeGreet').textContent = `${greet}, ${currentUser.name}`;
   document.getElementById('homeDate').textContent = new Date().toLocaleDateString(id ? 'id-ID' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
   const t = todayISO(), mine = a => isOwnerOrAdmin || a.artist_id === currentUser.id;
-  const today = APPTS.filter(a => a.appt_date === t && mine(a) && ['confirmed','awaiting_approval','awaiting_dp'].includes(a.status)).sort((x,y) => x.start_min - y.start_min);
+  const slots = (window.HOMESLOTS && window.HOMESLOTS.d === t ? window.HOMESLOTS.list : []).filter(x => x.src === 'slot' && mine(x))
+    .map(x => ({ start_min: x.start_min, client_name: x.client, artist_name: x.artist_name, artist_id: x.artist_id, status: 'confirmed', summary: id ? 'Dari jadwal (slot ditutup untuk klien)' : 'From the schedule (slot closed for a client)' }));
+  const today = APPTS.filter(a => a.appt_date === t && mine(a) && ['confirmed','awaiting_approval','awaiting_dp'].includes(a.status)).concat(slots).sort((x,y) => x.start_min - y.start_min);
+  if (!window.HOMESLOTS || window.HOMESLOTS.d !== t || Date.now() - window.HOMESLOTS.at > 60000){
+    window.HOMESLOTS = { d: t, list: (window.HOMESLOTS && window.HOMESLOTS.d === t) ? window.HOMESLOTS.list : [], at: Date.now() };
+    sb.rpc('ngd_day_bookings', { p_d: t }).then(r => { if (r.error) return; const was = JSON.stringify(window.HOMESLOTS.list); window.HOMESLOTS.list = r.data || []; if (JSON.stringify(r.data || []) !== was) renderHome(); });
+  }
   const req = APPTS.filter(a => mine(a) && (a.status === 'awaiting_approval' || a.status === 'awaiting_dp')).length;
   document.getElementById('homeToday').textContent = today.length;
   document.getElementById('homeReq').textContent = req;
