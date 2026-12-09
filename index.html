@@ -2520,6 +2520,10 @@ function loadImg(file){
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error('Could not read this image')); img.src = URL.createObjectURL(file); });
 }
 function canvasBlob(cv, type, q){ return new Promise(res => cv.toBlob(b => res(b), type, q)); }
+async function makeStoryCopy(file, setId){
+  try { const b = await resizeImage(file, 1280, 0.7); const path = `sets/${setId}/story-${Date.now()}.${extFor(b)}`;
+    const up = await sb.storage.from('ngd-sets').upload(path, b, { contentType: b.type, upsert: true }); return up.error ? null : path; } catch (_) { return null; }
+}
 async function resizeImage(file, maxSide, quality){
   const img = await loadImg(file);
   let side = maxSide, q = quality;
@@ -3031,8 +3035,8 @@ async function loadSets(){
   const expired = (data||[]).filter(x => x.status === 'sent' && new Date(x.expires_at) < new Date() && (x.photos||[]).length);
   for (const x of expired){
     if (!(isOwner || currentUser.role === 'Admin' || x.created_by === currentUser.id)) continue;
-    await sb.storage.from(SET_BUCKET).remove(x.photos);
-    await sb.from('ngd_sets').update({status:'expired', photos:[]}).eq('id', x.id);
+    await sb.storage.from(SET_BUCKET).remove((x.photos || []).concat(x.story_photo ? [x.story_photo] : []));
+    await sb.from('ngd_sets').update({status:'expired', photos:[], story_photo:null}).eq('id', x.id);
   }
 }
 function openSetEditor(tid){
@@ -3092,7 +3096,8 @@ function openSetEditor(tid){
         if (up.error) throw up.error;
         paths.push(path);
       }
-      const upd = await sb.from('ngd_sets').update({photos: paths}).eq('id', ins.data.id);
+      const storyPath = await makeStoryCopy(files[0].file, ins.data.id);
+      const upd = await sb.from('ngd_sets').update({photos: paths, story_photo: storyPath}).eq('id', ins.data.id);
       if (upd.error) throw upd.error;
       const snd = await sb.rpc('ngd_send_set', { p_set_id: ins.data.id });
       if (snd.error) throw snd.error;
@@ -4011,9 +4016,9 @@ async function openSetViewer(clientId, focusId){
     if (!confirm(idl ? 'Hapus foto ini dari Today\'s Set klien?' : "Delete this photo from the client's Today's Set?")) return;
     const [sid, k] = del.dataset.setdel.split('|'), set = data.find(x => x.id === sid), msg = ov.querySelector(`[data-setrepmsg="${sid}"]`);
     const photos = (set.photos || []).slice(), old = photos.splice(+k, 1)[0];
-    const upd = await sb.from('ngd_sets').update({ photos }).eq('id', sid).select('id');
+    const upd = await sb.from('ngd_sets').update(+k === 0 ? { photos, story_photo: null } : { photos }).eq('id', sid).select('id');
     if (upd.error || !(upd.data || []).length) { msg.style.color = '#B0566A'; msg.textContent = upd.error ? upd.error.message : (idl ? 'Tidak punya akses untuk set ini.' : 'No access to this set.'); return; }
-    if (old) await sb.storage.from(SET_BUCKET).remove([old]);
+    if (old) await sb.storage.from(SET_BUCKET).remove([old].concat(+k === 0 && set.story_photo ? [set.story_photo] : []));
     ov.remove(); openSetViewer(clientId, sid);
   }, true);
   ov.addEventListener('change', async e => {
@@ -4025,9 +4030,12 @@ async function openSetViewer(clientId, focusId){
       const path = `sets/${sid}/r${Date.now()}-${+k + 1}.${extFor(blob)}`;
       const up = await sb.storage.from(SET_BUCKET).upload(path, blob, { contentType: blob.type, upsert: true }); if (up.error) throw up.error;
       const photos = (set.photos || []).slice(); const old = photos[+k]; photos[+k] = path;
-      const upd = await sb.from('ngd_sets').update({ photos: photos.slice(0, 3), seen_at: null }).eq('id', sid).select('id');
+      const patch = { photos: photos.slice(0, 3), seen_at: null };
+      if (+k === 0){ patch.story_photo = await makeStoryCopy(inp.files[0], sid); }
+      const upd = await sb.from('ngd_sets').update(patch).eq('id', sid).select('id');
       if (upd.error) throw upd.error; if (!(upd.data || []).length) throw new Error(idl ? 'Hanya nail artist yang mengirim set ini atau owner/admin yang bisa mengganti foto.' : 'Only the nail artist who sent this set, or the owner/admin, can change its photos.');
       if (old) await sb.storage.from(SET_BUCKET).remove([old]);
+      if (+k === 0 && set.story_photo) await sb.storage.from(SET_BUCKET).remove([set.story_photo]);
       ov.remove(); openSetViewer(clientId, sid);
     } catch (err) { msg.style.color = '#B0566A'; msg.textContent = (err && err.message) || String(err); }
   });
