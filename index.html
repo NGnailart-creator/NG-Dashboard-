@@ -63,7 +63,7 @@
   .clpbody{padding:14px 18px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch;}
 </style>
 <script>
-(function(){ var B='20261210164145';
+(function(){ var B='20261210164408';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1633,15 +1633,24 @@ function parsePrice(str){
 
 // ---------- client card extras ----------
 const ACH_LIST = [['ig_follow','Follows & tags us on Instagram'],['share_look','Wrote on Girl Talk'],['google_review','Google review with photos'],['referral','Referred a friend'],['new_design','Tried our omakase nail treatment'],['feedback','Gave us feedback']];
-document.addEventListener('change', async e => {
+document.addEventListener('change', e => {
   const t = e.target; if (!t.dataset || !t.dataset.ach) return;
-  const c = clients.find(x => x.id === t.dataset.ach);
-  const ach = {...(c.achievements||{})};
-  if (t.checked) ach[t.dataset.key] = todayISO(); else delete ach[t.dataset.key];
-  const { error } = await sb.from('ngd_clients').update({achievements: ach}).eq('id', c.id);
-  if (error){ t.checked = !t.checked; return alert(error.message); }
+  const b = document.querySelector(`[data-achsave="${t.dataset.ach}"]`);
+  if (b){ b.disabled = false; b.textContent = 'Save'; b.style.opacity = '1'; }
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-achsave]'); if (!b) return;
+  const id = b.dataset.achsave, c = clients.find(x => x.id === id); if (!c) return;
+  const old = c.achievements || {}, ach = {};
+  document.querySelectorAll(`[data-ach="${id}"]`).forEach(x => { if (x.checked) ach[x.dataset.key] = old[x.dataset.key] || todayISO(); });
+  b.disabled = true; b.textContent = 'Saving…';
+  const { error } = await sb.from('ngd_clients').update({achievements: ach}).eq('id', id);
+  if (error){ b.disabled = false; b.textContent = 'Save'; return alert('Could not save: ' + error.message); }
   c.achievements = ach;
-  if (t.checked && c.achReq && c.achReq[t.dataset.key]) { const q = {...c.achReq}; delete q[t.dataset.key]; c.achReq = q; renderClients(document.getElementById('clientSearch').value); }
+  if (c.achReq){ const q = {...c.achReq}; Object.keys(ach).forEach(k => delete q[k]); c.achReq = q; }
+  renderClients(document.getElementById('clientSearch').value);
+  const nb = document.querySelector(`[data-achsave="${id}"]`);
+  if (nb){ nb.textContent = 'Saved ✓'; nb.disabled = true; nb.style.opacity = '.6'; }
 });
 function clientExtrasHtml(c){
   const mine = PRIVATE_NOTES.find(n => n.client_id === c.id && n.author_id === currentUser.id);
@@ -1662,6 +1671,7 @@ function clientExtrasHtml(c){
     history: ['🕘', 'History', `<button class="tap" data-history="${c.id}" data-autohist style="display:none;"></button><div id="hist-${c.id}"><div style="font-size:12px; color:var(--muted);">Loading…</div></div>`],
     growth: ['🌱', 'Growth', `    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:6px;">🌱 Support our growth — tick what this client has done (shows on their page)</div>
     <div style="display:grid; gap:4px; margin-bottom:10px;">${ACH_LIST.map(([k,l]) => `<label class="row" style="gap:8px; font-size:12px; align-items:flex-start;"><input type="checkbox" style="width:auto; margin-top:2px;" data-ach="${c.id}" data-key="${k}" ${c.achievements[k] ? 'checked' : ''}/> <span>${l}${c.achievements[k] ? ` <span style="color:var(--muted); font-size:10px;">(${esc(c.achievements[k])})</span>` : ''}${!c.achievements[k] && c.achReq && c.achReq[k] ? `<br><span style="font-size:10.5px; color:#8A2D1F;">✋ Client asked for this tick${c.achReq[k].note ? ': “' + esc(c.achReq[k].note) + '”' : ''}</span>` : ''}</span></label>`).join('')}</div>
+    <button class="btn-primary tap" data-achsave="${c.id}" disabled style="width:100%; opacity:.6;">Saved ✓</button>
 `, achDone + '/' + ACH_LIST.length],
     account: ['👤', 'Account', `    <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">👤 Client website account</div>
     ${c.hasLogin ? `
