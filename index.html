@@ -53,7 +53,7 @@
   .pwWrap .eye{position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; font-size:15px;}
 </style>
 <script>
-(function(){ var B='20261210162726';
+(function(){ var B='20261210163056';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1105,7 +1105,7 @@ pages.insertAdjacentHTML('beforeend', `
 let CHITCHAT_POSTS = []; // loaded from ngd_chitchat
 function teamAvatar(name, size){
   const p = people.find(x => x.name === name), u = p && p.photo ? sb.storage.from('ngd-team-photos').getPublicUrl(p.photo).data.publicUrl : null;
-  return `<div class="avatar" style="width:${size}px; height:${size}px; font-size:${Math.round(size * 0.42)}px; overflow:hidden; flex:none;">${u ? `<img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover;">` : esc(String(name || '?')[0])}</div>`;
+  return `<div class="avatar" style="width:${size}px; height:${size}px; font-size:${Math.round(size * 0.42)}px; overflow:hidden; flex:none;">${u ? `<img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover;">` : String(name || '?')[0].replace(/[<>&"']/g, '')}</div>`;
 }
 function renderChitchat(){
   document.getElementById('chitResults').innerHTML = CHITCHAT_POSTS.length ? CHITCHAT_POSTS.map(p => `
