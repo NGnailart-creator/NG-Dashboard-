@@ -1552,7 +1552,7 @@ function parsePrice(str){
 }
 
 // ---------- client card extras ----------
-const ACH_LIST = [['ig_follow','Follows & tags us on Instagram'],['share_look','Shared their nail look / experience'],['google_review','Google review with photos'],['referral','Referred a friend'],['new_design','Tried a new design / collection']];
+const ACH_LIST = [['ig_follow','Follows & tags us on Instagram'],['share_look','Shared their nail look / experience'],['google_review','Google review with photos'],['referral','Referred a friend'],['new_design','Tried our omakase nail treatment']];
 document.addEventListener('change', async e => {
   const t = e.target; if (!t.dataset || !t.dataset.ach) return;
   const c = clients.find(x => x.id === t.dataset.ach);
