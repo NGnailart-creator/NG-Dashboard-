@@ -51,9 +51,16 @@
   .loginCard{max-width:340px; width:100%; background:var(--surface); border-radius:20px; padding:28px 22px; box-shadow:0 4px 16px rgba(42,22,32,0.1);}
   .pwWrap{position:relative;}
   .pwWrap .eye{position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; font-size:15px;}
+  .cltiles{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px;}
+  .cltiles button{position:relative; border:1px solid var(--hairline); background:#fff; border-radius:14px; padding:12px 4px 10px; display:flex; flex-direction:column; align-items:center; gap:4px; font:500 11px Montserrat,sans-serif; color:var(--text); cursor:pointer;}
+  .cltiles .clb{position:absolute; top:5px; right:6px; font-size:9px; background:var(--text); color:#fff; border-radius:8px; padding:1px 5px;}
+  .clpanel{position:fixed; inset:0; z-index:9500; background:var(--bg, #FFF7EF); overflow-y:auto; -webkit-overflow-scrolling:touch;}
+  .clphead{position:sticky; top:0; display:flex; align-items:center; gap:12px; padding:12px 16px; background:var(--bg, #FFF7EF); border-bottom:1px solid var(--hairline); z-index:1;}
+  .clphead b{font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .clpbody{padding:16px 18px 60px; max-width:640px; margin:0 auto;}
 </style>
 <script>
-(function(){ var B='20261210163056';
+(function(){ var B='20261210163422';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -286,6 +293,14 @@ async function loadClientPhotos(){
   renderClients((document.getElementById('clientSearch')||{}).value || '');
 }
 const OPEN_CLIENTS = new Set();
+const CLP_OPEN = {};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-clp]'); if (!b || b.dataset.clid == null) return;
+  const id = b.dataset.clid, k = b.dataset.clp; CLP_OPEN[id] = k || null;
+  const card = document.getElementById('cl-' + id); if (!card) return;
+  card.querySelectorAll('[data-clpanel]').forEach(p => p.style.display = p.dataset.clpanel === k ? '' : 'none');
+  document.body.style.overflow = k ? 'hidden' : '';
+});
 document.addEventListener('click', e => {
   const h = e.target.closest('[data-cltoggle]'); if (!h) return;
   const id = h.dataset.cltoggle; OPEN_CLIENTS.has(id) ? OPEN_CLIENTS.delete(id) : OPEN_CLIENTS.add(id);
@@ -317,20 +332,7 @@ function clientCardHtml(c, forceOpen){
       </div>
       <div class="tag">${c.visits} visits</div><span style="color:var(--muted); font-size:14px; transform:rotate(90deg); display:inline-block;">›</span>
     </div>
-    <div class="divider"></div>
-    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-      ${c.pref.map(p => `<span class="tag">#${p}</span>`).join('')}
-    </div>
-    <div style="font-size:12.5px; color:var(--text); line-height:1.5;">${c.note}</div>
-    <div class="row" style="margin-top:10px; justify-content:space-between;">
-      <div style="font-family:Montserrat,sans-serif; font-size:12px; color:var(--accent);">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</div>
-      <button class="btn-ghost tap" data-history="${c.id}" style="font-size:11px; padding:6px 10px;">View visit history</button>
-    </div>
-    <div id="hist-${c.id}"></div>
-    <div style="font-size:10.5px; color:var(--muted); margin-top:8px;">🎂 ${c.birthday} · visits count when the owner/admin confirms a treatment</div>
-    <div class="divider"></div>
     ${clientExtrasHtml(c)}
-    ${currentUser.role === 'Owner' ? `<button class="btn-ghost tap" data-delclient="${c.id}" style="width:100%; margin-top:10px; font-size:11px; padding:8px; color:#8A2D1F; border-color:#E8C9C2;">🗑 Delete client</button>` : ''}
   </div>`;
 }
 pages.insertAdjacentHTML('beforeend', `
@@ -1641,18 +1643,24 @@ function clientExtrasHtml(c){
   const mine = PRIVATE_NOTES.find(n => n.client_id === c.id && n.author_id === currentUser.id);
   const others = isOwner ? PRIVATE_NOTES.filter(n => n.client_id === c.id && n.author_id !== currentUser.id) : [];
   const nameOf = id => (people.find(p => p.id === id) || {}).name || 'Someone';
-  return `
-    <div class="divider"></div>
-    ${c.sensitivity ? `<div style="font-size:12px; background:#FBE9E7; color:#8A2D1F; border-radius:10px; padding:8px 10px; margin-bottom:8px;"><b>⚠️ Allergy / sensitivity:</b> ${esc(c.sensitivity)}</div>` : ''}
-    ${c.clientAllergy ? `<div style="font-size:12px; background:#FBE9E7; color:#8A2D1F; border-radius:10px; padding:8px 10px; margin-bottom:8px;"><b>⚠️ Client says (allergy / sensitive skin):</b> ${esc(c.clientAllergy)}</div>` : ''}
-    <div style="font-size:11.5px; line-height:1.7; margin-bottom:8px;">
+  const achDone = ACH_LIST.filter(([k]) => (c.achievements || {})[k]).length;
+  const P = {
+    details: ['📋', 'Details', `    <div style="font-size:11.5px; line-height:1.7; margin-bottom:8px;">
       ${c.phone ? `📱 ${esc(c.phone)}<br>` : ''}${c.instagram ? `📷 ${esc(c.instagram)}<br>` : ''}${c.area ? `📍 ${esc(c.area)}<br>` : ''}${c.referral ? `🔎 Found us via ${esc(c.referral)}${c.referralDetail ? ' — ' + esc(c.referralDetail) : ''}<br>` : ''}${c.firstVisit ? `🗓 First visit ${esc(c.firstVisit)}` : ''}
     </div>
     <button class="btn-ghost tap" data-editdetails="${c.id}" style="font-size:10.5px; padding:6px 10px; margin-bottom:8px;">✏️ Edit details & visit count</button>
     <div id="edit-${c.id}"></div>
-    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:6px;">🌱 Support our growth — tick what this client has done (shows on their page)</div>
+    ${(c.pref||[]).length ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 8px;">${c.pref.map(x => `<span class="tag">#${x}</span>`).join('')}</div>` : ''}
+    ${c.note ? `<div style="font-size:12.5px; line-height:1.5; margin-top:6px;">${c.note}</div>` : ''}
+    <div style="font-family:Montserrat,sans-serif; font-size:12px; color:var(--accent); margin-top:8px;">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:8px;">🎂 ${c.birthday} · visits count when the owner/admin confirms a treatment</div>
+    ${currentUser.role === 'Owner' ? `<button class="btn-ghost tap" data-delclient="${c.id}" style="width:100%; margin-top:18px; font-size:11px; padding:8px; color:#8A2D1F; border-color:#E8C9C2;">🗑 Delete client</button>` : ''}`],
+    history: ['🕘', 'History', `<button class="btn-ghost tap" data-history="${c.id}" style="width:100%; font-size:11.5px;">View visit history</button><div id="hist-${c.id}"></div>
+    <button class="btn-ghost tap" data-viewsets="${c.id}" style="width:100%; margin-top:8px; font-size:11.5px;">👁 Lihat Today's Set yang dikirim</button>`],
+    growth: ['🌱', 'Growth', `    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:6px;">🌱 Support our growth — tick what this client has done (shows on their page)</div>
     <div style="display:grid; gap:4px; margin-bottom:10px;">${ACH_LIST.map(([k,l]) => `<label class="row" style="gap:8px; font-size:12px; align-items:flex-start;"><input type="checkbox" style="width:auto; margin-top:2px;" data-ach="${c.id}" data-key="${k}" ${c.achievements[k] ? 'checked' : ''}/> <span>${l}${c.achievements[k] ? ` <span style="color:var(--muted); font-size:10px;">(${esc(c.achievements[k])})</span>` : ''}${!c.achievements[k] && c.achReq && c.achReq[k] ? `<br><span style="font-size:10.5px; color:#8A2D1F;">✋ Client asked for this tick${c.achReq[k].note ? ': “' + esc(c.achReq[k].note) + '”' : ''}</span>` : ''}</span></label>`).join('')}</div>
-    <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">👤 Client website account</div>
+`, achDone + '/' + ACH_LIST.length],
+    account: ['👤', 'Account', `    <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">👤 Client website account</div>
     ${c.hasLogin ? `
       <div style="font-size:12.5px;">Username: <b>${esc(c.username)}</b> ${c.mustSetPin ? '<span class="tag">waiting for client to set PIN</span>' : '<span class="tag">active</span>'}
       ${c.mustSetPin ? (CODES[c.id] ? `<div style="font-size:12.5px; margin-top:4px;">Login code: <b style="letter-spacing:.12em;">${esc(CODES[c.id])}</b> <span style="font-size:10.5px; color:var(--muted);">— works until she sets her own PIN</span></div>` : `<div style="font-size:10.5px; color:var(--muted); margin-top:4px;">Code not saved (made before codes were kept). Use Reset PIN for a new one.</div>`) : ''} <span class="tap" data-renamelogin="${c.id}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">edit</span></div>
@@ -1664,15 +1672,27 @@ function clientExtrasHtml(c){
     : `<button class="btn-ghost tap" data-mklogin="${c.id}" style="font-size:11px; padding:6px 10px;">+ Create client login</button>`}
     ${c.clientNote ? `<div style="font-size:11px; color:var(--muted); margin:10px 0 6px;">📝 Client's own note (written by the client)</div>
       <div style="font-size:12px; background:var(--tint); border-radius:10px; padding:8px 10px; white-space:pre-wrap;">${esc(c.clientNote)}</div>` : ''}
-    <div class="divider"></div>
+`, c.hasLogin ? (c.mustSetPin ? 'PIN' : '✓') : ''],
+    notes: ['📝', 'Notes', `    
     <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">🔒 My private note — only you${isOwner ? '' : ' and the owner'} can see this</div>
     <textarea data-pnote="${c.id}" placeholder="Private note..." style="min-height:44px;">${esc(mine ? mine.note : '')}</textarea>
     ${others.map(n => `<div style="font-size:12px; background:var(--tint); border-radius:10px; padding:8px 10px; margin-top:6px;"><b>${esc(nameOf(n.author_id))}</b> (private): ${esc(n.note)}</div>`).join('')}
     <div style="font-size:11px; color:var(--muted); margin:10px 0 6px;">📌 Shared note — the whole team can see this</div>
     <textarea data-snote="${c.id}" placeholder="Shared note..." style="min-height:44px;">${esc(c.sharedNote)}</textarea>
-    <button class="btn-primary tap" data-newtreat="${c.id}" style="width:100%; margin-top:10px;">+ Log treatment</button>
-    <button class="btn-ghost tap" data-viewsets="${c.id}" style="width:100%; margin-top:6px; font-size:11.5px;">👁 Lihat Today's Set yang dikirim</button>
-    <button class="btn-ghost tap" data-bookfor="${c.id}" style="width:100%; margin-top:6px;">📅 Book an appointment for ${esc(c.name)}</button>`;
+`, (mine && mine.note) || c.sharedNote ? '•' : '']
+  };
+  const openK = CLP_OPEN[c.id];
+  return `
+    <div class="divider"></div>
+    ${c.sensitivity ? `<div style="font-size:12px; background:#FBE9E7; color:#8A2D1F; border-radius:10px; padding:8px 10px; margin-bottom:8px;"><b>⚠️ Allergy / sensitivity:</b> ${esc(c.sensitivity)}</div>` : ''}
+    ${c.clientAllergy ? `<div style="font-size:12px; background:#FBE9E7; color:#8A2D1F; border-radius:10px; padding:8px 10px; margin-bottom:8px;"><b>⚠️ Client says (allergy / sensitive skin):</b> ${esc(c.clientAllergy)}</div>` : ''}
+
+    <button class="btn-primary tap" data-newtreat="${c.id}" style="width:100%; margin-top:4px;">+ Log treatment</button>
+    <div class="cltiles">${Object.entries(P).map(([k, [ic, t, , b]]) => `<button class="tap" data-clp="${k}" data-clid="${c.id}"><span style="font-size:18px;">${ic}</span>${t}${b ? `<span class="clb">${b}</span>` : ''}</button>`).join('')}
+      <button class="tap" data-bookfor="${c.id}"><span style="font-size:18px;">📅</span>Book</button></div>
+    ${Object.entries(P).map(([k, [ic, t, html]]) => `<div class="clpanel" data-clpanel="${k}" style="${openK === k ? '' : 'display:none;'}">
+      <div class="clphead"><button class="btn-ghost tap" data-clp="" data-clid="${c.id}" style="padding:8px 14px;">← Back</button><b>${ic} ${t} · ${esc(c.name)}</b></div>
+      <div class="clpbody">${html}</div></div>`).join('')}`;
 }
 
 document.addEventListener('change', async e => {
