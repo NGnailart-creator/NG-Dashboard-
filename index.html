@@ -255,7 +255,7 @@ pages.insertAdjacentHTML('beforeend', `
 // ---------- CLIENTS ----------
 let clients = []; // loaded from ngd_clients
 function mapClientRow(r){
-  return { id:r.id, name:r.name, callName:r.call_name||'', birthday:r.birthday||'—', visits:r.visits||0, last:r.last_visit||'—', artist:r.artist||'—',
+  return { id:r.id, name:r.name, callName:r.call_name||'', honor:r.honorific||'Ci', birthday:r.birthday||'—', visits:r.visits||0, last:r.last_visit||'—', artist:r.artist||'—',
     pref:r.pref||[], rating:r.rating||5, note:r.note||'',
     sharedNote:r.shared_note || '', username:r.username||'', hasLogin:!!r.user_id, mustSetPin:!!r.must_set_pin, clientNote:r.client_note||'', birthdayRaw:r.birthday||'',
     sensitivity:r.sensitivity||'', clientAllergy:r.client_allergy||'', achievements:r.achievements||{}, vipSince:r.vip_since||null, achReq:r.ach_requests||{}, photo:r.photo_path||null, savedRewards:r.saved_rewards||[], phone:r.phone||'', instagram:r.instagram||'', area:r.area||'', referral:r.referral||'', referralDetail:r.referral_detail||'', firstVisit:r.first_visit||'' };
@@ -301,7 +301,7 @@ function clientCardHtml(c, forceOpen){
       ${av}
       <div style="flex:1">
         <div style="font-family:Montserrat,sans-serif; font-weight:600; font-size:15.5px;">${esc(c.name)}</div>
-        ${c.callName ? `<div style="font-size:11.5px;">Call her <b style="font-weight:600;">${esc(c.callName)}</b></div>` : ''}
+        <div style="font-size:11.5px;">Call her <b style="font-weight:600;">${esc(c.honor||'Ci')} ${esc(c.callName || (c.name||'').split(' ')[0])}</b>${c.callName ? '' : ' <span style="color:var(--muted);">(first name — set a call name in ✎ Edit details)</span>'}</div>
         <div style="font-size:11.5px; color:var(--muted);">Last visit ${c.last} · main artist ${esc(c.artist)}</div>
         ${artistCountLine(c)}
         ${(c.savedRewards||[]).filter(r => r.use_by > c.visits).map(r => `<div style="font-size:11px; color:#8A2D1F; margin-top:2px;">🎁 Saved reward: ${esc(rewardName(r.cycle))} · use by visit ${r.use_by}</div>`).join('')}
@@ -413,6 +413,7 @@ function clientFormFields(c){
   const v = k => esc(c[k] ?? '');
   return `
       <input id="cfName" placeholder="Client name *" value="${v('name')}" />
+      <div class="row" style="gap:6px;"><input id="cfCall" placeholder="Call her… (e.g. Anya)" value="${esc(c.callName||'')}" style="flex:1;" /><select id="cfHonor" style="width:92px;">${['Ci','Kak'].map(x => `<option ${(c.honor||'Ci')===x?'selected':''}>${x}</option>`).join('')}</select></div>
       <input id="cfPhone" placeholder="WhatsApp number" inputmode="tel" value="${v('phone')}" />
       <input id="cfIg" placeholder="Instagram (e.g. @sarah.nails)" value="${v('instagram')}" autocapitalize="none" />
       <input id="cfArea" placeholder="Area they live in (e.g. Lembang, Setiabudi)" value="${v('area')}" />
@@ -439,7 +440,7 @@ function readClientForm(root){
   return { name: g('cfName'), phone: g('cfPhone') || null, instagram: g('cfIg') || null, area: g('cfArea') || null,
     birthday: g('cfBday'), sensitivity: g('cfSens') || null, referral: g('cfRef') || null, referral_detail: g('cfRefDetail') || null,
     visits: Math.max(0, parseInt(g('cfVisits')) || 0), first_visit: g('cfFirst') || null, artist: g('cfArtist'),
-    pref: g('cfPref').split(',').map(x => x.trim()).filter(Boolean) };
+    pref: g('cfPref').split(',').map(x => x.trim()).filter(Boolean), call_name: g('cfCall') || null, honorific: g('cfHonor') === 'Kak' ? 'Kak' : 'Ci' };
 }
 document.getElementById('addClientBtn').onclick = () => {
   document.getElementById('addClientForm').innerHTML = `
@@ -1862,14 +1863,15 @@ function thankYouMsg(t){
   const name = (c.callName || (c.name||'').split(' ')[0] || '').trim();
   const svc = (t.items||[]).filter(i => i.kind !== 'Remove' && !/^remove|^nail repair/i.test(i.label||'')).map(i => i.kind === 'Omakase Design' ? 'Omakase ' + i.label : i.label);
   const svcTxt = svc.length <= 1 ? (svc[0]||'') : svc.slice(0,-1).join(', ') + ' & ' + svc[svc.length-1];
+  const H = c.honor === 'Kak' ? 'Kak' : 'Ci', HH = H === 'Kak' ? 'Kakak' : 'Cici';
   const v = +c.visits || 0, n = v % 10 === 0 ? 10 : v % 10;
   const tier = [2,5,8,10].find(x => x > n) || 12;
   const nextV = v + (tier - n);
-  return `Hai Ci ${name}, terima kasih ya udah datang hari ini ♡
+  return `Hai ${H} ${name}, terima kasih ya udah datang hari ini ♡
 
-Pembayarannya udah kita terima ya Ci (Rp ${rupiah(t.total)}) dan udah tersimpan di website. Hari ini Cici treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
+Pembayarannya udah kita terima ya ${H} (Rp ${rupiah(t.total)}) dan udah tersimpan di website. Hari ini ${HH} treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
 
-Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya Ci. Untuk booking berikutnya juga bisa langsung dari sana.
+Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya ${H}. Untuk booking berikutnya juga bisa langsung dari sana.
 
 Kalau ada pertanyaan, boleh langsung chat di sini aja ke Fal sebagai admin ya. Thank you ♡`;
 }
