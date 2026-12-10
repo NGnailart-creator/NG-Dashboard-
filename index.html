@@ -1865,11 +1865,11 @@ function thankYouMsg(t){
   const v = +c.visits || 0, n = v % 10 === 0 ? 10 : v % 10;
   const tier = [2,5,8,10].find(x => x > n) || 12;
   const nextV = v + (tier - n);
-  return `Hai Kak ${name}, terima kasih ya udah datang hari ini ♡
+  return `Hai Ci ${name}, terima kasih ya udah datang hari ini ♡
 
-Pembayarannya udah kita terima ya Kak (Rp ${rupiah(t.total)}) dan udah tersimpan di website. Hari ini Kakak treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
+Pembayarannya udah kita terima ya Ci (Rp ${rupiah(t.total)}) dan udah tersimpan di website. Hari ini Cici treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
 
-Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya Kak. Untuk booking berikutnya juga bisa langsung dari sana.
+Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya Ci. Untuk booking berikutnya juga bisa langsung dari sana.
 
 Kalau ada pertanyaan, boleh langsung chat di sini aja ke Falah sebagai admin ya. Thank you ♡`;
 }
