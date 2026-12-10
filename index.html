@@ -1838,7 +1838,7 @@ function treatmentRowHtml(t){
   const canConfirm = (isOwner || currentUser.role === 'Admin') && t.status === 'pending';
   return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
     <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(client ? client.name : 'Client')}</b><span class="tag">${esc(t.status)}</span></div>
-    <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.order_type === 'press_on' ? '📦 Press-on order · ' : ''}${t.treatment_date} · ${esc(t.artist_name||'')}</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.order_type === 'press_on' ? '📦 Press-on order · ' : ''}${t.area === 'feet' ? '🦶 Feet · ' : t.area === 'both' ? '🤲🦶 Hands + feet · ' : ''}${t.treatment_date} · ${esc(t.artist_name||'')}</div>
     ${items}
     ${t.discount_amount ? `<div class="row" style="justify-content:space-between; font-size:12px; color:#B0566A;"><span>${esc(t.discount_label||'Discount')}</span><span>−${rupiah(t.discount_amount)}</span></div>` : ''}
     ${t.voucher_amount ? `<div class="row" style="justify-content:space-between; font-size:12px; color:#B0566A;"><span>${esc(t.voucher_label||'Voucher')} <span style="color:var(--muted); font-size:10.5px;">(studio)</span></span><span>−${rupiah(t.voucher_amount)}</span></div>` : ''}
@@ -1887,6 +1887,7 @@ function openTreatmentForm(clientId, editT){
     <div style="display:grid; gap:8px; margin-top:8px;">
       ${editT ? '' : `<div class="row" style="gap:6px;"><button class="pill tap active" data-tftype="studio" style="flex:1; text-align:center;">💅 In the studio</button><button class="pill tap" data-tftype="press_on" style="flex:1; text-align:center;">📦 Press-on order</button></div>
       <div id="tfTypeHint" style="font-size:10.5px; color:var(--muted); display:none;">Press-on orders don't add a loyalty stamp. Pick the press-on items from the price list — the nail artist's pay takes off the press-on cost automatically.</div>`}
+      <div id="tfAreaRow" class="row" style="gap:6px; ${editT && editT.order_type === 'press_on' ? 'display:none;' : ''}"><span style="font-size:11px; color:var(--muted); align-self:center; white-space:nowrap;">Done on</span>${[['hands','🤲 Hands'],['feet','🦶 Feet'],['both','Hands + feet']].map(([v,l]) => `<button class="pill tap ${((editT && editT.area) || 'hands') === v ? 'active' : ''}" data-tfarea="${v}" style="flex:1; text-align:center; padding:7px 4px; font-size:11px;">${l}</button>`).join('')}</div>
       <select id="tfClient"><option value="">Choose client…</option>${editT ? '' : '<option value="__new">＋ New client…</option>'}${clients.map(c => `<option value="${c.id}" ${c.id===clientId?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
       <div id="tfNewClient" style="display:none; gap:6px;"><input id="tfNcName" placeholder="Name"><div class="row" style="gap:6px;"><input id="tfNcIg" placeholder="Instagram" style="flex:1;"><input id="tfNcWa" placeholder="WhatsApp" inputmode="tel" style="flex:1;"></div><button class="btn-ghost tap" id="tfNcSave" style="font-size:11.5px;">Save new client</button></div>
       <div id="tfLoyalty" style="font-size:11px; color:var(--muted);"></div>
@@ -2105,10 +2106,13 @@ function openTreatmentForm(clientId, editT){
   }
   document.getElementById('tfAddRow').onclick = addRow;
   window._tfType = editT ? (editT.order_type || 'studio') : 'studio';
+  window._tfArea = (editT && editT.area) || 'hands';
+  box.querySelectorAll('[data-tfarea]').forEach(b => b.onclick = () => { window._tfArea = b.dataset.tfarea; box.querySelectorAll('[data-tfarea]').forEach(x => x.classList.toggle('active', x === b)); });
   box.querySelectorAll('[data-tftype]').forEach(b => b.onclick = () => {
     window._tfType = b.dataset.tftype;
     box.querySelectorAll('[data-tftype]').forEach(x => x.classList.toggle('active', x === b));
     document.getElementById('tfTypeHint').style.display = window._tfType === 'press_on' ? '' : 'none';
+    const ar = document.getElementById('tfAreaRow'); if (ar) ar.style.display = window._tfType === 'press_on' ? 'none' : '';
     document.getElementById('tfSave').textContent = window._tfType === 'press_on' ? 'Save press-on order' : 'Save treatment';
     const L = document.getElementById('tfDiscLabel'); if (L.dataset.auto){ L.value = ''; document.getElementById('tfDisc').value = ''; delete L.dataset.auto; }
     refreshList(); recalc();
@@ -2500,6 +2504,7 @@ function openTreatmentForm(clientId, editT){
         p_voucher_label: document.getElementById('tfVLabel').value.trim(), p_voucher_amount: +document.getElementById('tfVAmt').value || 0 });
       btn.disabled = false; btn.textContent = 'Save changes';
       if (error) return alert('Could not save: ' + error.message);
+      if ((window._tfArea || 'hands') !== (editT.area || 'hands')) { const ar = await sb.rpc('ngd_set_treatment_area', { p_id: editT.id, p_area: window._tfArea }); if (ar.error) alert('Saved, but hands/feet was not: ' + ar.error.message); }
       const tipNew = +document.getElementById('tfTip').value || 0;
       if (tipNew !== (editT.tip || 0)) { const tr = await sb.rpc('ngd_set_treatment_tip', { p_id: editT.id, p_tip: tipNew }); if (tr.error) alert('Saved, but the tip was not: ' + tr.error.message); }
       const dpNew = +document.getElementById('tfDp').value || 0;
@@ -2519,7 +2524,7 @@ function openTreatmentForm(clientId, editT){
     const payload = { client_id, treatment_date: document.getElementById('tfDate').value || todayISO(), artist_id: artist ? artist.id : null, artist_name: artistName,
       items, discount_label: document.getElementById('tfDiscLabel').value.trim() || null, discount_amount: +document.getElementById('tfDisc').value || 0,
       voucher_label: document.getElementById('tfVLabel').value.trim() || null, voucher_amount: +document.getElementById('tfVAmt').value || 0,
-      total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, pay_method: window._tfPay || null, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
+      total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, pay_method: window._tfPay || null, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', area: window._tfType === 'press_on' ? 'hands' : (window._tfArea || 'hands'), counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
         const R = window._tfReward; if (window._tfType === 'press_on' || !R || !R.opts.length) return null;
         const sel = box.querySelector('input[name="tfRw"]:checked'); const pick = sel && sel.value !== 'none' ? R.opts[+sel.value] : null;
         return { earned: R.earned, use: pick ? (pick.from === 'birthday' ? {from:'birthday', key:pick.key} : pick.from === 'now' ? {from:'now', cycle:pick.cycle} : {from:'saved', cycle:pick.cycle, earned_visit:pick.earned_visit}) : null };
