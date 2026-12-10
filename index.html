@@ -1867,13 +1867,11 @@ function thankYouMsg(t){
   const v = +c.visits || 0, n = v % 10 === 0 ? 10 : v % 10;
   const tier = [2,5,8,10].find(x => x > n) || 12;
   const nextV = v + (tier - n);
-  return `Hai ${H} ${name}, terima kasih ya udah datang hari ini ♡
-
-Pembayarannya udah kita terima ya ${H} (Rp ${rupiah(t.total)}) dan udah tersimpan di website. Hari ini ${HH} treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
-
-Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya ${H}. Untuk booking berikutnya juga bisa langsung dari sana.
-
-Kalau ada pertanyaan, boleh langsung chat di sini aja ke Fal sebagai admin ya. Thank you ♡`;
+  const via = t.pay_method === 'cash' ? ' via cash' : t.pay_method === 'transfer' ? ' via transfer' : '';
+  return `Hai ${H} ${name}! Thank you ya udah datang hari ini 🥰
+Pembayarannya udah kita terima (Rp ${rupiah(t.total)})${via} dan udah tersimpan di website. Hari ini ${HH} treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
+Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya ${H}. Untuk booking berikutnya juga bisa langsung dari web.
+Kalau ada pertanyaan, atau mau chat boleh langsung chat di sini aja ke Fal sebagai tim admin ya. Thank you, have a nice day!🤍`;
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-copymsg]'); if (!b) return;
