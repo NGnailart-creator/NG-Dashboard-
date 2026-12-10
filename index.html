@@ -1603,7 +1603,7 @@ function parsePrice(str){
 }
 
 // ---------- client card extras ----------
-const ACH_LIST = [['ig_follow','Follows & tags us on Instagram'],['share_look','Wrote a love note on the Girl Talk wall'],['google_review','Google review with photos'],['referral','Referred a friend'],['new_design','Tried our omakase nail treatment'],['feedback','Gave us feedback']];
+const ACH_LIST = [['ig_follow','Follows & tags us on Instagram'],['share_look','Wrote on Girl Talk'],['google_review','Google review with photos'],['referral','Referred a friend'],['new_design','Tried our omakase nail treatment'],['feedback','Gave us feedback']];
 document.addEventListener('change', async e => {
   const t = e.target; if (!t.dataset || !t.dataset.ach) return;
   const c = clients.find(x => x.id === t.dataset.ach);
