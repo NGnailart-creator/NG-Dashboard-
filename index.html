@@ -63,7 +63,7 @@
   .clpbody{padding:14px 18px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch;}
 </style>
 <script>
-(function(){ var B='20261210164016';
+(function(){ var B='20261210164145';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -3313,6 +3313,19 @@ calPage.firstElementChild.insertAdjacentHTML('afterend', `
     </details>
   </div>
   <div class="card"><div class="eyebrow">Next 30 days</div><div class="title" style="font-size:15px;">Upcoming confirmed</div><div id="bkUpList" style="margin-top:8px;"></div></div>`);
+// schedule folds closed until tapped (remembered on this phone)
+(() => {
+  const card = document.getElementById('bkSchedCard'); if (!card) return;
+  const kids = [...card.children].slice(3), body = document.createElement('div'); body.id = 'bkSchBody';
+  kids.forEach(k => body.appendChild(k)); card.appendChild(body);
+  const head = document.createElement('div'); head.className = 'tap'; head.style.cssText = 'cursor:pointer;';
+  [...card.children].slice(0, 3).forEach(k => head.appendChild(k)); card.insertBefore(head, body);
+  const arrow = document.createElement('span'); arrow.style.cssText = 'float:right; font-size:13px; color:var(--muted); margin-top:-34px;'; head.appendChild(arrow);
+  const sub = head.children[2];
+  const set = open => { body.style.display = open ? '' : 'none'; arrow.textContent = open ? '▾' : '▸'; sub.textContent = open ? 'Tap a time to open or close it.' : 'Tap to open the schedule.'; try { localStorage.setItem('ngd-sched-open', open ? '1' : ''); } catch(_){} };
+  let open = false; try { open = localStorage.getItem('ngd-sched-open') === '1'; } catch(_){}
+  set(open); head.addEventListener('click', () => { open = !open; set(open); });
+})();
 
 async function loadBookCfg(){ const { data } = await sb.from('ngd_site').select('value').eq('key','booking').maybeSingle(); BOOK_CFG = data ? data.value : null; }
 async function reloadCal(){
