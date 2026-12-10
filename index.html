@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261210164918';
+(function(){ var B='20261210171300';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -2481,6 +2481,9 @@ function openTreatmentForm(clientId, editT){
       const { data } = await sb.from('ngd_coupons').select('code,kind,title_en,value_text,expires_on').eq('client_id', cid).eq('status', 'active').order('created_at');
       ST.coupons = (data || []).filter(k => k.kind !== 'vip_friend' && (!k.expires_on || k.expires_on >= todayISO()));
       drawCouponList();
+      // first-web-bookings 10% (studio pays): use it automatically
+      const wp = ST.coupons.find(k => k.kind === 'web_promo'), inp = $('tfCoupon');
+      if (wp && !inp.value.trim() && ST.autoWeb !== cid) { ST.autoWeb = cid; inp.value = wp.code; inp.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => { drawCouponList(); drawTicker(); }, 800); }
     };
     const drawCouponList = () => {
       const el = $('stCpns'), cur = $('tfCoupon').value.trim().toUpperCase();
@@ -2591,7 +2594,8 @@ function openTreatmentForm(clientId, editT){
     $('stWrap').addEventListener('input', e => { if (['tfDisc','tfDiscLabel','tfTip','tfDp'].includes(e.target.id)) setTimeout(() => { drawTicker(); if (ST.step === 6) drawPaySummary(); }, 0); if (e.target.id === 'tfCoupon') setTimeout(() => { drawCouponList(); drawTicker(); }, 900); });
     box.addEventListener('change', e => { if (e.target.name === 'tfRw') setTimeout(drawTicker, 0); });
     $('tfArtist').addEventListener('change', () => { ST.sel = {}; ST.extras = []; ST.oil = false; window._stOil = false; ST.oilLeft = null; ST.cat = []; render(); sync(); });
-    $('tfClient').addEventListener('change', () => { if (ST.step === 5) drawCoupons(); });
+    $('tfClient').addEventListener('change', () => drawCoupons());
+    setTimeout(() => { try { drawCoupons(); } catch(_){} }, 300);
     box.querySelectorAll('[data-tftype]').forEach(b => b.addEventListener('click', () => { ST.cat = []; ST.sel = {}; if (b.dataset.tftype === 'press_on' && ST.step > 0) ST.step = 2; render(); sync(); }));
     window._tfPay = null; window._stOil = false;
     render(); sync();
@@ -2870,7 +2874,7 @@ if (isOwner){
     fillClientSelects();
     const [m, c] = await Promise.all([sb.from('ngd_messages').select('*').order('created_at',{ascending:false}), sb.from('ngd_coupons').select('*').order('created_at',{ascending:false}).limit(100)]);
     MESSAGES = m.data || []; COUPONS = c.data || [];
-    const kindLabel = {general:'General', welcome:'Welcome', birthday:'Birthday', visit:'Visit', individual:'One client'};
+    const kindLabel = {general:'General', welcome:'Welcome', birthday:'Birthday', visit:'Visit', individual:'One client', promo:'Promo'};
     document.getElementById('msgList').innerHTML = MESSAGES.map(x => `<div style="border-top:1px solid var(--hairline); padding:8px 0;">
       <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(x.subject_id)}</b><span class="tag">${kindLabel[x.kind]}${x.kind==='visit'?' '+x.visit_number:''}</span></div>
       <div style="font-size:11.5px; color:var(--muted);">${esc(x.body_id).slice(0,120)}${x.coupon_template ? ' · 🏷️ with coupon' : ''}${x.kind==='individual' ? ' · to ' + esc((clients.find(c=>c.id===x.client_id)||{}).name||'') : ''}</div>
