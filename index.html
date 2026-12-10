@@ -1072,11 +1072,25 @@ pages.insertAdjacentHTML('beforeend', `
     <div class="title" data-i18n="chitchatTitle">Chit-chat</div>
     <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">Only the owner can remove entries.</div>
   </div>
+  <div class="row" style="gap:6px; margin-top:12px;">
+    <button class="pill tap" data-chittab="team" id="chitTabTeam" style="flex:1; padding:9px; background:var(--text); color:#fff;">💬 Team chat</button>
+    <button class="pill tap" data-chittab="girl" id="chitTabGirl" style="flex:1; padding:9px;">♡ Girl Talk</button>
+  </div>
+  <div id="chitTeamPane">
   <div class="card">
     <textarea id="chitInput" data-i18n-ph="sayToTeamPlaceholder" placeholder="Say something to the team..." style="min-height:50px;"></textarea>
     <button class="btn-primary tap" id="chitPostBtn" style="margin-top:8px;" data-i18n="post">Post</button>
   </div>
   <div id="chitResults"></div>
+  </div>
+  <div id="chitGirlPane" style="display:none;">
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); margin-bottom:8px;">Posts here appear on the clients' Love Notes wall (Girl Talk) with your name and an "NG team" label.</div>
+    <textarea id="girlInput" maxlength="600" placeholder="Say something sweet to our clients…" style="min-height:60px;"></textarea>
+    <button class="btn-primary tap" id="girlPostBtn" style="margin-top:8px;">Post to Girl Talk</button>
+  </div>
+  <div id="girlResults"></div>
+  </div>
 </div>`);
 let CHITCHAT_POSTS = []; // loaded from ngd_chitchat
 function renderChitchat(){
@@ -1106,6 +1120,43 @@ document.addEventListener('click', async e => {
     CHITCHAT_POSTS = CHITCHAT_POSTS.filter(p => p.id !== id);
     renderChitchat();
   }
+});
+
+// ----- Girl Talk (team notes on the clients' Love Notes wall) -----
+async function loadGirlTalk(){
+  const box = document.getElementById('girlResults'); if (!box) return;
+  const me = (STAFF_ME_ID());
+  const [t, w] = await Promise.all([
+    sb.from('ngd_team_love_notes').select('id, body, created_at, staff_id, ngd_staff(name)').order('created_at', { ascending:false }).limit(50),
+    sb.rpc('ngd_public_love_notes')]);
+  if (t.error) { box.innerHTML = `<div class="card" style="font-size:12px; color:#B0566A;">${esc(t.error.message)}</div>`; return; }
+  const when = v => new Date(v).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const team = (t.data||[]).map(n => `<div class="card" style="background:#111; color:#FFF7EF; border-color:#111;">
+      <div class="row" style="justify-content:space-between;"><span style="font-size:11.5px; opacity:.8;"><b>${esc((n.ngd_staff||{}).name||'Team')}</b> · NG team · ${when(n.created_at)}</span>
+      ${(currentUser.role==='Owner' || n.staff_id===me) ? `<span class="tap" data-delgirl="${n.id}" style="cursor:pointer; font-size:13px;" title="Delete">🗑️</span>` : ''}</div>
+      <div style="font-size:13px; margin-top:6px; font-style:italic;">${esc(n.body)}</div></div>`).join('');
+  const clients = (w.data||[]).filter(n => !n.team).slice(0, 10).map(n => `<div class="card"><div style="font-size:11px; color:var(--muted);">${esc(n.name)} · ${esc(n.date)}</div><div style="font-size:13px; margin-top:4px; font-style:italic;">${esc(n.body)}</div></div>`).join('');
+  box.innerHTML = (team || `<div class="card" style="font-size:12.5px; color:var(--muted);">No team posts yet. Be the first to say hi to our clients.</div>`)
+    + (clients ? `<div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:16px 4px 4px;">From clients (on the wall)</div>` + clients : '');
+}
+function STAFF_ME_ID(){ return currentUser && (currentUser.staff_id || currentUser.id); }
+document.addEventListener('click', async e => {
+  const tb = e.target.closest('[data-chittab]');
+  if (tb){ const girl = tb.dataset.chittab === 'girl';
+    document.getElementById('chitTeamPane').style.display = girl ? 'none' : '';
+    document.getElementById('chitGirlPane').style.display = girl ? '' : 'none';
+    [['chitTabTeam',!girl],['chitTabGirl',girl]].forEach(([id,on]) => { const b = document.getElementById(id); b.style.background = on ? 'var(--text)' : ''; b.style.color = on ? '#fff' : ''; });
+    if (girl) loadGirlTalk(); return; }
+  if (e.target.closest('#girlPostBtn')){
+    const ta = document.getElementById('girlInput'), body = ta.value.trim(); if (!body) return;
+    const btn = e.target.closest('#girlPostBtn'); btn.disabled = true;
+    const { error } = await sb.from('ngd_team_love_notes').insert({ staff_id: STAFF_ME_ID(), body });
+    btn.disabled = false; if (error) return alert('Could not post: ' + error.message);
+    ta.value = ''; loadGirlTalk(); return; }
+  const dg = e.target.closest('[data-delgirl]');
+  if (dg){ if (!confirm('Remove this post from Girl Talk?')) return;
+    const { error } = await sb.from('ngd_team_love_notes').delete().eq('id', dg.dataset.delgirl);
+    if (error) return alert(error.message); loadGirlTalk(); }
 });
 
 // ---------- PRICING & REPORTS (owner/admin only) ----------
