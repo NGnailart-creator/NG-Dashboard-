@@ -52,6 +52,15 @@
   .pwWrap{position:relative;}
   .pwWrap .eye{position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; font-size:15px;}
 </style>
+<script>
+(function(){ var B='20261210161049';
+ function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+  var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
+  if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
+ window.addEventListener('load',function(){ setTimeout(check,2000); });
+ document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') check(); });
+})();
+</script>
 </head>
 <body>
 
@@ -2370,11 +2379,11 @@ function openTreatmentForm(clientId, editT){
       const pt = (ranged ? K(c.lo) + '–' + K(c.hi) : K(c.lo)) + (c.unit ? ' / ' + (c.unit === 'finger' ? 'jari' : c.unit === 'nail' ? 'kuku' : 'pcs') : c.hand ? ' · full hand' : '');
       let inner = '';
       if (on && c.hand) inner += `<div style="display:flex; gap:4px; padding:0 8px 8px;"><button data-st="mode" data-k="${c.id}" data-v="full" style="${s.mode === 'full' ? segOn : segOff}">Full hand</button><button data-st="mode" data-k="${c.id}" data-v="finger" style="${finger ? segOn : segOff}">Per jari</button></div>`;
-      if (finger) inner += `<div style="display:flex; align-items:center; justify-content:space-between; padding:0 10px 6px;"><button data-st="fq" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="font-size:12.5px; font-weight:600;">${s.fingers} jari</span><button data-st="fq" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>
+      if (finger) inner += `<div style="display:flex; align-items:center; justify-content:space-between; padding:0 10px 6px;"><button data-st="fq" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600;"><input type="number" inputmode="numeric" min="1" max="99" data-st="fqi" data-k="${c.id}" value="${s.fingers}" aria-label="Jumlah" style="width:52px; height:32px; box-sizing:border-box; border-radius:10px; border:1px solid #555; background:transparent; color:#FFF7EF; text-align:center; font:600 13px inherit; font-family:inherit;"> jari</span><button data-st="fq" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>
         <label style="display:flex; align-items:center; gap:6px; padding:0 10px 10px; font-size:11px; color:#cfc6bd;">Rp / jari ${priceInput(`data-st="fp" data-k="${c.id}"`, s.fprice)}</label>`;
       if (on && !finger && (c.unit || ranged)) s.rows.forEach((r, i) => {
         inner += `<div style="padding:0 10px 8px; ${i ? 'border-top:1px solid #333; padding-top:8px;' : ''}">`
-          + (c.unit ? `<div style="display:flex; align-items:center; justify-content:space-between;"><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="font-size:12.5px; font-weight:600;">${r.qty} ${c.unit === 'finger' ? 'jari' : c.unit === 'nail' ? 'kuku' : 'pcs'}</span><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>` : '')
+          + (c.unit ? `<div style="display:flex; align-items:center; justify-content:space-between;"><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600;"><input type="number" inputmode="numeric" min="1" max="99" data-st="rqi" data-k="${c.id}" data-i="${i}" value="${r.qty}" aria-label="Jumlah" style="width:52px; height:32px; box-sizing:border-box; border-radius:10px; border:1px solid #555; background:transparent; color:#FFF7EF; text-align:center; font:600 13px inherit; font-family:inherit;"> ${c.unit === 'finger' ? 'jari' : c.unit === 'nail' ? 'kuku' : 'pcs'}</span><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>` : '')
           + `<div style="display:flex; align-items:center; gap:5px; margin-top:6px; flex-wrap:wrap;">${ranged ? [...new Set([c.lo, Math.round((c.lo + c.hi) / 2 / 2500) * 2500, c.hi])].map(v => `<button data-st="rp" data-k="${c.id}" data-i="${i}" data-v="${v}" style="${r.price === v ? segOn : segOff} flex:0 0 auto; padding:0 9px;">${K(v)}</button>`).join('') : ''}${priceInput(`data-st="rpi" data-k="${c.id}" data-i="${i}"`, r.price)}${s.rows.length > 1 ? `<button data-st="rdel" data-k="${c.id}" data-i="${i}" style="height:30px; padding:0 9px; border-radius:999px; border:1px solid #555; background:transparent; color:#FFF7EF; font-size:11px;">Hapus</button>` : ''}</div></div>`; });
       if (on && !finger && c.unit) inner += `<button data-st="radd" data-k="${c.id}" style="display:block; width:calc(100% - 16px); margin:0 8px 10px; height:32px; border-radius:999px; border:1px dashed #777; background:transparent; color:#FFF7EF; font-size:11px;">+ another price</button>`;
       if (on && /overlay/i.test(c.label) && c.step === 'base' && s.mode === 'full') inner += `<div style="margin:0 8px 10px; border-top:1px solid #333; padding-top:8px;"><div style="font-size:11px; color:#cfc6bd;">Ada extension di beberapa jari? (bayar selisih)</div><div style="display:flex; align-items:center; justify-content:space-between; padding-top:6px;"><button data-st="ext" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Fewer">−</button><span style="font-size:12px; font-weight:600;">${s.ext ? s.ext + ' extension' : 'Tidak ada'}</span><button data-st="ext" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div></div>`;
@@ -2418,11 +2427,13 @@ function openTreatmentForm(clientId, editT){
       const el = $('stOilCard'), a = people.find(p => p.name === $('tfArtist').value);
       if (!a || !['Owner','Senior artist','Junior artist'].includes(a.role)) { el.style.display = 'none'; return; }
       el.style.display = '';
-      if (ST.oilLeft == null || ST.oilFor !== a.id) { const { data } = await sb.rpc('ngd_artist_oil_status'); const me = (data || []).find(x => x.staff_id === a.id); ST.oilLeft = me ? me.remaining : null; ST.oilFor = a.id; }
+      if (!ST.oil || ST.oilFor !== a.id) { const { data, error } = await sb.rpc('ngd_artist_oil_status'); const list = Array.isArray(data) ? data : [];
+        const me = list.find(x => x.staff_id === a.id) || list.find(x => (x.name || '').toLowerCase() === (a.name || '').toLowerCase());
+        ST.oilLeft = me ? +me.remaining : (error ? null : 5); ST.oilFor = a.id; }
       const left = ST.oilLeft == null ? null : ST.oilLeft - (ST.oil ? 1 : 0);
       el.innerHTML = `<div class="row" style="justify-content:space-between; align-items:center;"><div style="font-size:13px; font-weight:600;">Cuticle oil dari ${esc(a.name)}</div><div style="display:flex; gap:4px;">${[0,1,2,3,4].map(i => `<span style="width:13px; height:13px; border-radius:50%; box-sizing:border-box; ${left != null && i < left ? 'background:#111;' : 'border:1.5px solid #BFB0A1;'}"></span>`).join('')}</div></div>
         <div style="font-size:11px; color:var(--muted); margin-top:3px;">Jatah pribadi untuk diberikan ke klien mana pun${left != null ? ' · sisa ' + left + ' dari 5' : ''}.</div>
-        <button class="${ST.oil ? 'btn-primary' : 'btn-ghost'} tap" data-stoil style="width:100%; margin-top:8px; height:42px;" ${!ST.oil && !(ST.oilLeft > 0) ? 'disabled' : ''}>${ST.oil ? '✓ Diberikan · batalkan' : ST.oilLeft > 0 ? 'Berikan satu ke klien ini' : 'Jatah habis — minta owner isi ulang'}</button>`;
+        <button class="${ST.oil ? 'btn-primary' : 'btn-ghost'} tap" data-stoil style="width:100%; margin-top:8px; height:42px;" ${!ST.oil && ST.oilLeft != null && !(ST.oilLeft > 0) ? 'disabled' : ''}>${ST.oil ? '✓ Diberikan · batalkan' : (ST.oilLeft == null || ST.oilLeft > 0) ? 'Berikan satu ke klien ini' : 'Jatah habis — minta owner isi ulang'}</button>`;
     };
     const drawWho = () => {
       const sel = $('tfClient'), name = sel.value && sel.value !== '__new' ? sel.options[sel.selectedIndex].text : 'No client yet', d = $('tfDate').value;
@@ -2507,6 +2518,8 @@ function openTreatmentForm(clientId, editT){
       const t = e.target; if (!t.dataset || !t.dataset.st) return; const s = ST.sel[t.dataset.k]; if (!s) return;
       if (t.dataset.st === 'fp') s.fprice = +t.value || 0;
       if (t.dataset.st === 'rpi') s.rows[+t.dataset.i].price = +t.value || 0;
+      if (t.dataset.st === 'fqi') s.fingers = Math.max(1, Math.min(99, Math.round(+t.value) || 1));
+      if (t.dataset.st === 'rqi') s.rows[+t.dataset.i].qty = Math.max(1, Math.min(99, Math.round(+t.value) || 1));
       render(); sync();
     });
     $('stWrap').addEventListener('input', e => { if (['tfDisc','tfDiscLabel','tfTip','tfDp'].includes(e.target.id)) setTimeout(() => { drawTicker(); if (ST.step === 6) drawPaySummary(); }, 0); if (e.target.id === 'tfCoupon') setTimeout(() => { drawCouponList(); drawTicker(); }, 900); });
