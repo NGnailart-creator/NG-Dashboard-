@@ -1849,12 +1849,39 @@ function treatmentRowHtml(t){
     ${t.pay_method ? `<div style="font-size:11px; color:var(--muted);">Paid with ${t.pay_method === 'cash' ? 'cash' : 'transfer'}</div>` : ''}
     ${(isOwner || currentUser.role === 'Admin') ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
+    ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message (DM)</button>` : ''}
     ${canConfirm ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-primary tap" data-confirm="${t.id}" style="flex:1; font-size:11px; padding:7px;">✓ Confirm price</button></div>` : ''}
     ${canEditTreat(t) ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-ghost tap" data-edittreat="${t.id}" style="flex:1; font-size:11px; padding:7px;">✎ Edit</button><button class="btn-ghost tap" data-deltreat="${t.id}" style="flex:1; font-size:11px; padding:7px; color:#8A2D1F;">🗑 Delete</button></div>` : ''}
     ${(SETS_BY_T[t.id]||[]).length ? `<button class="btn-ghost tap" data-viewsets="${t.client_id}" data-viewset="${(SETS_BY_T[t.id]||[])[0].id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">👁 Lihat Today's Set yang dikirim</button>` : ''}
     ${(isOwner || currentUser.role === 'Admin' || t.created_by === currentUser.id || t.artist_id === currentUser.id) ? `<button class="btn-ghost tap" data-mkset="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Today's Set${(SETS_BY_T[t.id]||[]).some(x => x.status==='sent' && new Date(x.expires_at) > new Date()) ? ' · sent ✓' : ''}</button>` : ''}
   </div>`;
 }
+// Thank-you DM after a treatment (Gisel's wording, 10 Dec 2026)
+function thankYouMsg(t){
+  const c = clients.find(x => x.id === t.client_id) || {};
+  const name = (c.callName || (c.name||'').split(' ')[0] || '').trim();
+  const svc = (t.items||[]).filter(i => i.kind !== 'Remove' && !/^remove|^nail repair/i.test(i.label||'')).map(i => i.kind === 'Omakase Design' ? 'Omakase ' + i.label : i.label);
+  const svcTxt = svc.length <= 1 ? (svc[0]||'') : svc.slice(0,-1).join(', ') + ' & ' + svc[svc.length-1];
+  const v = +c.visits || 0, n = v % 10 === 0 ? 10 : v % 10;
+  const tier = [2,5,8,10].find(x => x > n) || 12;
+  const nextV = v + (tier - n);
+  return `Hai Kak ${name}, terima kasih ya udah datang hari ini ♡
+
+Pembayarannya udah kita terima ya Kak (Rp ${rupiah(t.total)}) dan udah tersimpan di website. Hari ini Kakak treatment ${svcTxt} dengan ${t.artist_name === 'Owner' ? 'Gisel' : (t.artist_name||'')}${v ? `, dan ini kunjungan ke-${v} di loyalty card-nya ✨ Reward berikutnya di kunjungan ke-${nextV} ya!` : '.'}
+
+Detail treatment, foto Today's Set, dan loyalty card bisa dilihat kapan aja di website dengan login seperti biasa ya Kak. Untuk booking berikutnya juga bisa langsung dari sana.
+
+Kalau ada pertanyaan, boleh langsung chat di sini aja ke Falah sebagai admin ya. Thank you ♡`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copymsg]'); if (!b) return;
+  const t = (window.TREATMENTS_CACHE||[]).find(x => x.id === b.dataset.copymsg) || (await sb.from('ngd_treatments').select('*').eq('id', b.dataset.copymsg).maybeSingle()).data;
+  if (!t) return alert('Treatment not found.');
+  const msg = thankYouMsg(t);
+  try { await navigator.clipboard.writeText(msg); }
+  catch (_) { const ta = document.createElement('textarea'); ta.value = msg; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  const old = b.textContent; b.textContent = '✓ Copied — paste it in the DM'; setTimeout(() => b.textContent = old, 2200);
+});
 async function loadTreatments(){
   const { data } = await sb.from('ngd_treatments').select('*').neq('status','cancelled').order('created_at', {ascending:false}).limit(60);
   TREATMENTS = data || [];
