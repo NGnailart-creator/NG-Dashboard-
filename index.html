@@ -53,7 +53,7 @@
   .pwWrap .eye{position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; font-size:15px;}
 </style>
 <script>
-(function(){ var B='20261210161049';
+(function(){ var B='20261210162408';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1103,11 +1103,15 @@ pages.insertAdjacentHTML('beforeend', `
   </div>
 </div>`);
 let CHITCHAT_POSTS = []; // loaded from ngd_chitchat
+function teamAvatar(name, size){
+  const p = people.find(x => x.name === name), u = p && p.photo ? sb.storage.from('ngd-team-photos').getPublicUrl(p.photo).data.publicUrl : null;
+  return `<div class="avatar" style="width:${size}px; height:${size}px; font-size:${Math.round(size * 0.42)}px; overflow:hidden; flex:none;">${u ? `<img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover;">` : esc(String(name || '?')[0])}</div>`;
+}
 function renderChitchat(){
   document.getElementById('chitResults').innerHTML = CHITCHAT_POSTS.length ? CHITCHAT_POSTS.map(p => `
     <div class="card">
       <div class="row" style="justify-content:space-between;">
-        <div class="row"><div class="avatar" style="width:26px; height:26px; font-size:11px;">${p.author[0]}</div><span style="font-size:12.5px;"><b>${p.author}</b> — ${new Date(p.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>
+        <div class="row">${teamAvatar(p.author, 26)}<span style="font-size:12.5px;"><b>${p.author}</b> — ${new Date(p.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>
         ${currentUser.role==='Owner' ? `<span class="tap" data-delchit="${p.id}" style="font-size:14px; color:var(--muted); cursor:pointer;" title="Delete">🗑️</span>` : ''}
       </div>
       <div style="font-size:13px; margin-top:6px;">${p.content}</div>
@@ -1413,7 +1417,7 @@ function renderMatrix(){
   el.innerHTML = people.map((p, pi) => `
     <div style="padding:10px 0; border-top:1px solid var(--hairline);">
       <div class="row" style="justify-content:space-between; margin-bottom:8px;">
-        <div class="row"><div class="avatar" style="width:28px; height:28px; font-size:11px;">${p.name[0]}</div>
+        <div class="row">${teamAvatar(p.name, 28)}
           <div><div style="font-size:13px; font-weight:600;">${p.name}${p.locked ? ' (you)' : ''}</div><div style="font-size:10px; color:var(--muted);">${p.role}</div></div></div>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; padding-left:38px; margin-bottom:8px;">
@@ -4486,7 +4490,7 @@ window.evalGroup = function(){
     const open = EV_OPEN.has(p.id);
     const sec = document.createElement('div'); sec.className = 'card'; sec.style.padding = '0'; sec.style.overflow = 'hidden';
     sec.innerHTML = `<button class="tap" data-evtog="${p.id}" style="display:block; width:100%; padding:14px 16px; border:0; background:transparent; font:inherit; text-align:left; cursor:pointer;">
-      <span style="display:flex; align-items:baseline; gap:8px;"><b style="font-size:16px; font-weight:600;">${esc(p.name)}</b><span style="flex:1; font-size:10.5px; color:var(--muted);">${esc(p.role || '')}</span><span data-evarrow style="font-size:13px; color:var(--muted);">${open ? '▾' : '▸'}</span></span>
+      <span style="display:flex; align-items:center; gap:10px;">${teamAvatar(p.name, 34)}<b style="font-size:16px; font-weight:600;">${esc(p.name)}</b><span style="flex:1; font-size:10.5px; color:var(--muted);">${esc(p.role || '')}</span><span data-evarrow style="font-size:13px; color:var(--muted);">${open ? '▾' : '▸'}</span></span>
       <span style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;">${chips.map(([i, l, v]) => `<span style="font-size:10.5px; background:var(--tint); border-radius:999px; padding:4px 9px; white-space:nowrap;">${i} ${l} <b>${v}</b></span>`).join('')}</span></button><div data-evbody="${p.id}" style="${open ? '' : 'display:none;'} padding:0 10px 4px;"></div>`;
     wrap.appendChild(sec);
     const body = sec.querySelector('[data-evbody]');
