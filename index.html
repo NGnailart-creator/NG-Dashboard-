@@ -53,7 +53,7 @@
   .pwWrap .eye{position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; font-size:15px;}
 </style>
 <script>
-(function(){ var B='20261210162408';
+(function(){ var B='20261210162726';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1149,9 +1149,18 @@ async function loadGirlTalk(){
       <div class="row" style="justify-content:space-between;"><span style="font-size:11.5px; opacity:.8;"><b>${esc((n.ngd_staff||{}).name||'Team')}</b> · NG team · ${when(n.created_at)}</span>
       ${(currentUser.role==='Owner' || n.staff_id===me) ? `<span class="tap" data-delgirl="${n.id}" style="cursor:pointer; font-size:13px;" title="Delete">🗑️</span>` : ''}</div>
       <div style="font-size:13px; margin-top:6px; font-style:italic;">${esc(n.body)}</div></div>`).join('');
-  const clients = (w.data||[]).filter(n => !n.team).slice(0, 10).map(n => `<div class="card"><div style="font-size:11px; color:var(--muted);">${esc(n.name)} · ${esc(n.date)}</div><div style="font-size:13px; margin-top:4px; font-style:italic;">${esc(n.body)}</div></div>`).join('');
-  box.innerHTML = (team || `<div class="card" style="font-size:12.5px; color:var(--muted);">No team posts yet. Be the first to say hi to our clients.</div>`)
-    + (clients ? `<div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:16px 4px 4px;">From clients (on the wall)</div>` + clients : '');
+  // one feed, exactly like the Girl Talk wall on the client website (newest first)
+  const teamQ = (t.data||[]).slice(), canDel = id => currentUser.role==='Owner' || id===me;
+  const feed = (w.data||[]).map(n => {
+    if (n.team){ const row = teamQ.shift() || {}; return `<div class="card" style="background:#111; color:#FFF7EF; border-color:#111;">
+      <div class="row" style="justify-content:space-between; align-items:center;"><span class="row" style="gap:8px; font-size:11.5px; opacity:.85;">${teamAvatar(n.name, 24)}<span><b>${esc(n.name)}</b> · NG team · ${esc(row.created_at ? when(row.created_at) : n.date)}</span></span>
+      ${row.id && canDel(row.staff_id) ? `<span class="tap" data-delgirl="${row.id}" style="cursor:pointer; font-size:13px;" title="Delete">🗑️</span>` : ''}</div>
+      <div style="font-size:13px; margin-top:6px; font-style:italic;">${esc(n.body)}</div></div>`; }
+    return `<div class="card"><div style="font-size:11px; color:var(--muted);">${esc(n.name)}${n.to ? ' → ' + esc(n.to) : ''} · ${esc(n.date)}</div><div style="font-size:13px; margin-top:4px; font-style:italic;">${esc(n.body)}</div>${n.reply ? `<div style="font-size:11.5px; margin-top:6px; padding-left:10px; border-left:2px solid var(--hairline); color:var(--muted);"><b>${esc(n.reply.author||'NG')}</b>: ${esc(n.reply.body)}</div>` : ''}</div>`;
+  }).join('');
+  box.innerHTML = `<div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:6px 4px 6px;">Live on the client website · updated ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</div>`
+    + (feed || `<div class="card" style="font-size:12.5px; color:var(--muted);">Nothing on Girl Talk yet. Be the first to say hi to our clients.</div>`);
+  clearTimeout(window._girlT); window._girlT = setTimeout(() => { const pane = document.getElementById('chitGirlPane'); if (pane && pane.offsetParent && document.visibilityState === 'visible') loadGirlTalk(); }, 60000);
 }
 function STAFF_ME_ID(){ return currentUser && (currentUser.staff_id || currentUser.id); }
 document.addEventListener('click', async e => {
