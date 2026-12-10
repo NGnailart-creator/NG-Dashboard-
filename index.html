@@ -54,13 +54,16 @@
   .cltiles{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px;}
   .cltiles button{position:relative; border:1px solid var(--hairline); background:#fff; border-radius:14px; padding:12px 4px 10px; display:flex; flex-direction:column; align-items:center; gap:4px; font:500 11px Montserrat,sans-serif; color:var(--text); cursor:pointer;}
   .cltiles .clb{position:absolute; top:5px; right:6px; font-size:9px; background:var(--text); color:#fff; border-radius:8px; padding:1px 5px;}
-  .clpanel{position:fixed; inset:0; z-index:9500; background:var(--bg, #FFF7EF); overflow-y:auto; -webkit-overflow-scrolling:touch;}
-  .clphead{position:sticky; top:0; display:flex; align-items:center; gap:12px; padding:12px 16px; background:var(--bg, #FFF7EF); border-bottom:1px solid var(--hairline); z-index:1;}
+  .clpanel{position:fixed; inset:0; z-index:9500; display:flex; align-items:flex-end; justify-content:center;}
+  .clpbg{position:absolute; inset:0; border:0; background:rgba(17,17,17,.35); cursor:pointer;}
+  .clpsheet{position:relative; width:100%; max-width:640px; max-height:78vh; display:flex; flex-direction:column; background:#FFF7EF; border-radius:22px 22px 0 0; box-shadow:0 -8px 30px rgba(0,0,0,.15); animation:clpup .25s ease;}
+  @keyframes clpup{from{transform:translateY(40px); opacity:.4} to{transform:none; opacity:1}}
+  .clphead{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 18px 10px; border-bottom:1px solid var(--hairline);}
   .clphead b{font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-  .clpbody{padding:16px 18px 60px; max-width:640px; margin:0 auto;}
+  .clpbody{padding:14px 18px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch;}
 </style>
 <script>
-(function(){ var B='20261210163422';
+(function(){ var B='20261210164016';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -299,6 +302,7 @@ document.addEventListener('click', e => {
   const id = b.dataset.clid, k = b.dataset.clp; CLP_OPEN[id] = k || null;
   const card = document.getElementById('cl-' + id); if (!card) return;
   card.querySelectorAll('[data-clpanel]').forEach(p => p.style.display = p.dataset.clpanel === k ? '' : 'none');
+  if (k === 'history'){ const h = card.querySelector('[data-autohist]'); if (h) h.click(); }
   document.body.style.overflow = k ? 'hidden' : '';
 });
 document.addEventListener('click', e => {
@@ -1655,8 +1659,7 @@ function clientExtrasHtml(c){
     <div style="font-family:Montserrat,sans-serif; font-size:12px; color:var(--accent); margin-top:8px;">${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</div>
     <div style="font-size:10.5px; color:var(--muted); margin-top:8px;">🎂 ${c.birthday} · visits count when the owner/admin confirms a treatment</div>
     ${currentUser.role === 'Owner' ? `<button class="btn-ghost tap" data-delclient="${c.id}" style="width:100%; margin-top:18px; font-size:11px; padding:8px; color:#8A2D1F; border-color:#E8C9C2;">🗑 Delete client</button>` : ''}`],
-    history: ['🕘', 'History', `<button class="btn-ghost tap" data-history="${c.id}" style="width:100%; font-size:11.5px;">View visit history</button><div id="hist-${c.id}"></div>
-    <button class="btn-ghost tap" data-viewsets="${c.id}" style="width:100%; margin-top:8px; font-size:11.5px;">👁 Lihat Today's Set yang dikirim</button>`],
+    history: ['🕘', 'History', `<button class="tap" data-history="${c.id}" data-autohist style="display:none;"></button><div id="hist-${c.id}"><div style="font-size:12px; color:var(--muted);">Loading…</div></div>`],
     growth: ['🌱', 'Growth', `    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:6px;">🌱 Support our growth — tick what this client has done (shows on their page)</div>
     <div style="display:grid; gap:4px; margin-bottom:10px;">${ACH_LIST.map(([k,l]) => `<label class="row" style="gap:8px; font-size:12px; align-items:flex-start;"><input type="checkbox" style="width:auto; margin-top:2px;" data-ach="${c.id}" data-key="${k}" ${c.achievements[k] ? 'checked' : ''}/> <span>${l}${c.achievements[k] ? ` <span style="color:var(--muted); font-size:10px;">(${esc(c.achievements[k])})</span>` : ''}${!c.achievements[k] && c.achReq && c.achReq[k] ? `<br><span style="font-size:10.5px; color:#8A2D1F;">✋ Client asked for this tick${c.achReq[k].note ? ': “' + esc(c.achReq[k].note) + '”' : ''}</span>` : ''}</span></label>`).join('')}</div>
 `, achDone + '/' + ACH_LIST.length],
@@ -1691,8 +1694,9 @@ function clientExtrasHtml(c){
     <div class="cltiles">${Object.entries(P).map(([k, [ic, t, , b]]) => `<button class="tap" data-clp="${k}" data-clid="${c.id}"><span style="font-size:18px;">${ic}</span>${t}${b ? `<span class="clb">${b}</span>` : ''}</button>`).join('')}
       <button class="tap" data-bookfor="${c.id}"><span style="font-size:18px;">📅</span>Book</button></div>
     ${Object.entries(P).map(([k, [ic, t, html]]) => `<div class="clpanel" data-clpanel="${k}" style="${openK === k ? '' : 'display:none;'}">
-      <div class="clphead"><button class="btn-ghost tap" data-clp="" data-clid="${c.id}" style="padding:8px 14px;">← Back</button><b>${ic} ${t} · ${esc(c.name)}</b></div>
-      <div class="clpbody">${html}</div></div>`).join('')}`;
+      <button class="clpbg" data-clp="" data-clid="${c.id}" aria-label="Close"></button>
+      <div class="clpsheet"><div class="clphead"><b>${ic} ${t} · ${esc(c.name)}</b><button class="tap" data-clp="" data-clid="${c.id}" aria-label="Close" style="width:36px; height:36px; border-radius:50%; border:1px solid var(--hairline); background:#fff; font-size:14px; flex:none;">✕</button></div>
+      <div class="clpbody">${html}</div></div></div>`).join('')}`;
 }
 
 document.addEventListener('change', async e => {
@@ -1890,13 +1894,13 @@ function treatmentRowHtml(t){
     ${t.dp_amount ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>− DP</span><span>Rp ${rupiah(t.dp_amount)}</span></div><div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600;"><span>Sisa bayar</span><span>Rp ${rupiah(Math.max(0, t.total - t.dp_amount))}</span></div>` : ''}
     ${t.tip ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>Tip for ${esc(t.artist_name||'the nail artist')}</span><span>Rp ${rupiah(t.tip)}</span></div>` : ''}
     ${t.pay_method ? `<div style="font-size:11px; color:var(--muted);">Paid with ${t.pay_method === 'cash' ? 'cash' : 'transfer'}</div>` : ''}
-    ${(isOwner || currentUser.role === 'Admin') ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
+    ${(isOwner || currentUser.role === 'Admin') && (Date.now() - new Date((t.treatment_date || '1970-01-01') + 'T00:00:00').getTime()) <= 3 * 86400000 ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
     ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message</button>` : ''}
     ${canConfirm ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-primary tap" data-confirm="${t.id}" style="flex:1; font-size:11px; padding:7px;">✓ Confirm price</button></div>` : ''}
-    ${canEditTreat(t) ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-ghost tap" data-edittreat="${t.id}" style="flex:1; font-size:11px; padding:7px;">✎ Edit</button><button class="btn-ghost tap" data-deltreat="${t.id}" style="flex:1; font-size:11px; padding:7px; color:#8A2D1F;">🗑 Delete</button></div>` : ''}
-    ${(SETS_BY_T[t.id]||[]).length ? `<button class="btn-ghost tap" data-viewsets="${t.client_id}" data-viewset="${(SETS_BY_T[t.id]||[])[0].id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">👁 Lihat Today's Set yang dikirim</button>` : ''}
-    ${(isOwner || currentUser.role === 'Admin' || t.created_by === currentUser.id || t.artist_id === currentUser.id) ? `<button class="btn-ghost tap" data-mkset="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Today's Set${(SETS_BY_T[t.id]||[]).some(x => x.status==='sent' && new Date(x.expires_at) > new Date()) ? ' · sent ✓' : ''}</button>` : ''}
+    ${(SETS_BY_T[t.id]||[]).length ? `<button class="btn-ghost tap" data-viewsets="${t.client_id}" data-viewset="${(SETS_BY_T[t.id]||[])[0].id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Today's Set · ${(SETS_BY_T[t.id]||[]).some(x => x.status==='sent' && new Date(x.expires_at) > new Date()) ? 'sent ✓ · lihat' : 'lihat'}</button>`
+      : (isOwner || currentUser.role === 'Admin' || t.created_by === currentUser.id || t.artist_id === currentUser.id) ? `<button class="btn-ghost tap" data-mkset="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Kirim Today's Set</button>` : ''}
+    ${canEditTreat(t) ? `<div class="row" style="justify-content:flex-end; gap:18px; margin-top:10px; font-size:11px;"><span class="tap" data-edittreat="${t.id}" style="cursor:pointer; text-decoration:underline;">✎ Edit</span><span class="tap" data-deltreat="${t.id}" style="cursor:pointer; text-decoration:underline; color:#8A2D1F;">Delete</span></div>` : ''}
   </div>`;
 }
 // Thank-you DM after a treatment (Gisel's wording, 10 Dec 2026)
