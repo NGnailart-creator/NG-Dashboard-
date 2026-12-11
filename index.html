@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261210172758';
+(function(){ var B='20261211113232';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1909,6 +1909,7 @@ setTimeout(() => window.loadOil && loadOil(), 1800);
 
 function canEditTreat(t){ return isOwner || currentUser.role === 'Admin' || (t.status === 'pending' && (t.artist_id === currentUser.id || t.created_by === currentUser.id)); }
 function treatmentRowHtml(t){
+  (window.TMAP = window.TMAP || {})[t.id] = t;
   const items = (t.items||[]).map(i => `<div class="row" style="justify-content:space-between; font-size:12px; padding:2px 0;"><span>${esc(i.label)}${i.qty>1 && i.unit_price ? ` <span style="color:var(--muted); font-size:10.5px;">(${i.qty} × ${rupiah(i.unit_price)})</span>` : i.qty>1 ? ' × '+i.qty : ''}</span><span>${rupiah(i.amount)}</span></div>`).join('');
   const client = clients.find(c => c.id === t.client_id);
   const canConfirm = (isOwner || currentUser.role === 'Admin') && t.status === 'pending';
@@ -1933,6 +1934,13 @@ function treatmentRowHtml(t){
   </div>`;
 }
 // Thank-you DM after a treatment (Gisel's wording, 10 Dec 2026)
+function showCopySheet(msg){
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
+  ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:16px;"><b style="font-size:14px;">Copy this message</b><div style="font-size:11px; color:var(--muted); margin:2px 0 8px;">Press and hold the text → Select all → Copy.</div>
+    <textarea readonly style="width:100%; height:240px; font-size:14px;">${esc(msg)}</textarea><button class="btn-primary tap" style="width:100%; margin-top:8px;" data-cpclose>Done</button></div>`;
+  document.body.appendChild(ov); const ta = ov.querySelector('textarea'); ta.focus(); ta.setSelectionRange(0, msg.length);
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-cpclose]')) ov.remove(); });
+}
 function thankYouMsg(t){
   const c = clients.find(x => x.id === t.client_id) || {};
   const name = (c.callName || (c.name||'').split(' ')[0] || '').trim();
@@ -1950,11 +1958,15 @@ Kalau ada pertanyaan, atau mau chat boleh langsung chat di sini aja ke Fal sebag
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-copymsg]'); if (!b) return;
-  const t = (window.TREATMENTS_CACHE||[]).find(x => x.id === b.dataset.copymsg) || (await sb.from('ngd_treatments').select('*').eq('id', b.dataset.copymsg).maybeSingle()).data;
-  if (!t) return alert('Treatment not found.');
+  // keep this synchronous so the phone still treats it as a tap (iPhone blocks copying after waiting)
+  let t = (window.TMAP||{})[b.dataset.copymsg] || (window.TREATMENTS||[]).find(x => x.id === b.dataset.copymsg);
+  if (!t){ t = (await sb.from('ngd_treatments').select('*').eq('id', b.dataset.copymsg).maybeSingle()).data; if (!t) return alert('Treatment not found.'); return showCopySheet(thankYouMsg(t)); }
   const msg = thankYouMsg(t);
-  try { await navigator.clipboard.writeText(msg); }
-  catch (_) { const ta = document.createElement('textarea'); ta.value = msg; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  let ok = false;
+  try { const ta = document.createElement('textarea'); ta.value = msg; ta.setAttribute('readonly',''); ta.style.cssText = 'position:fixed; top:0; left:0; opacity:0; font-size:16px;'; document.body.appendChild(ta);
+    ta.focus(); ta.setSelectionRange(0, msg.length); ok = document.execCommand('copy'); ta.remove(); } catch(_) {}
+  if (!ok && navigator.clipboard){ navigator.clipboard.writeText(msg).then(() => {}, () => showCopySheet(msg)); ok = true; }
+  if (!ok) return showCopySheet(msg);
   const old = b.textContent; b.textContent = '✓ Copied — paste it in the DM'; setTimeout(() => b.textContent = old, 2200);
 });
 async function loadTreatments(){
@@ -2192,8 +2204,35 @@ function openTreatmentForm(clientId, editT){
   refreshList();
   if (editT){
     const tfC = document.getElementById('tfClient'); tfC.disabled = true;
-    document.getElementById('tfLoyalty').style.display = 'none';
-    document.getElementById('tfCoupon').style.display = 'none'; document.getElementById('tfCouponInfo').style.display = 'none';
+    window._edRw = undefined; window._edRelease = false; window._edCurCode = '';
+    (async () => {
+      document.getElementById('tfLoyalty').style.display = 'none';
+      document.getElementById('tfCpnChips').insertAdjacentHTML('beforebegin', '<div id="tfEdExtras"></div>');
+      const L = document.getElementById('tfEdExtras'), c = clients.find(x => x.id === editT.client_id) || {};
+      const bw = birthdayWindow(c.birthday, editT.treatment_date), curUse = editT.reward && editT.reward.use;
+      const cur = editT.coupon_id ? (await sb.from('ngd_coupons').select('code,title_en,value_text').eq('id', editT.coupon_id).maybeSingle()).data : null;
+      window._edCurCode = cur ? cur.code : '';
+      const draw = () => {
+        const bOn = window._edRw !== undefined ? !!window._edRw : !!(curUse && curUse.from === 'birthday');
+        const curShown = cur && !window._edRelease;
+        L.innerHTML = `<div style="border:1px solid var(--hairline); border-radius:12px; padding:10px 12px; margin:8px 0;">
+          <div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted);">Discount & coupon</div>
+          ${bw || bOn ? `<button class="${bOn ? 'btn-primary' : 'btn-ghost'} tap" id="edBday" style="width:100%; margin-top:8px; font-size:12px;">${bOn ? '🎂 Birthday 10% applied · tap to remove' : '🎂 Apply birthday 10% off'}</button>` : ''}
+          ${curShown ? `<div class="row" style="justify-content:space-between; align-items:center; margin-top:8px; font-size:12px;"><span>🎟 Used: <b>${esc((cur.title_en||'Coupon').replace(/^Pick a gift:\s*/i,''))}</b> · ${esc(cur.code)}</span><button class="btn-ghost tap" id="edRelease" style="font-size:10.5px; padding:4px 10px;">Remove</button></div>` : ''}
+          </div>`;
+      };
+      draw();
+      L.onclick = e => {
+        if (e.target.closest('#edBday')){
+          const on = window._edRw !== undefined ? !!window._edRw : !!(curUse && curUse.from === 'birthday');
+          const sub = [...document.querySelectorAll('#tfRows .tfRow')].reduce((a, r) => a + (+r.querySelector('.tfQty').value||1) * (+r.querySelector('.tfUnit').value||0), 0);
+          if (on){ window._edRw = null; if (/birthday/i.test(document.getElementById('tfDiscLabel').value)){ document.getElementById('tfDiscLabel').value = ''; document.getElementById('tfDisc').value = ''; } }
+          else { if (!bw) return; window._edRw = {from:'birthday', key: bw.key}; document.getElementById('tfDiscLabel').value = 'Birthday 10% off'; document.getElementById('tfDisc').value = Math.round(sub * 0.10); }
+          draw(); recalc(); return;
+        }
+        if (e.target.closest('#edRelease')){ window._edRelease = true; const vl = document.getElementById('tfVLabel'), va = document.getElementById('tfVAmt'); vl.value = ''; va.value = ''; delete va.dataset.auto; draw(); recalc(); return; }
+      };
+    })();
     document.getElementById('tfDate').value = editT.treatment_date || todayISO();
     const ar = document.getElementById('tfArtist'); if (editT.artist_name && ![...ar.options].some(o => o.value === editT.artist_name)) ar.insertAdjacentHTML('beforeend', `<option>${esc(editT.artist_name)}</option>`); ar.value = editT.artist_name || ar.value;
     (editT.items||[]).forEach(i => { addRow(); const r = rows.lastElementChild; r.querySelector('.tfLabel').value = i.label||''; r.querySelector('.tfQty').value = i.qty||1; r.querySelector('.tfUnit').value = i.unit_price != null ? i.unit_price : (i.amount||0); r.dataset.kind = i.kind||''; });
@@ -2202,7 +2241,7 @@ function openTreatmentForm(clientId, editT){
     document.getElementById('tfVLabel').value = editT.voucher_label || ''; document.getElementById('tfVAmt').value = editT.voucher_amount || '';
     document.getElementById('tfNote').value = editT.note || ''; document.getElementById('tfTip').value = editT.tip || ''; document.getElementById('tfDp').value = editT.dp_amount || '';
     document.getElementById('tfSave').textContent = 'Save changes';
-    document.getElementById('tfSave').insertAdjacentHTML('afterend', `<button class="btn-ghost tap" id="tfCancelEdit" style="width:100%;">Cancel</button><div style="font-size:10.5px; color:var(--muted);">Status: ${esc(editT.status)}. Loyalty reward and coupon can't be changed here. Every change is recorded in Activity.</div>`);
+    document.getElementById('tfSave').insertAdjacentHTML('afterend', `<button class="btn-ghost tap" id="tfCancelEdit" style="width:100%;">Cancel</button><div style="font-size:10.5px; color:var(--muted);">Status: ${esc(editT.status)}. Every change is recorded in Activity.</div>`);
     document.getElementById('tfCancelEdit').onclick = () => { box.innerHTML = ''; };
     recalc();
   }
@@ -2250,7 +2289,7 @@ function openTreatmentForm(clientId, editT){
   async function fillCoupons(){
     const el = document.getElementById('tfCpnChips'); if (!el) return;
     const cid = document.getElementById('tfClient').value;
-    if (window._tfEdit || !cid || cid === '__new'){ el.innerHTML = ''; return; }
+    if (!cid || cid === '__new'){ el.innerHTML = ''; return; }
     const { data } = await sb.from('ngd_coupons').select('code,title_en,value_text,expires_on').eq('client_id', cid).eq('status','active').order('created_at');
     const isGift = k => /cuticle oil|hand care/i.test(k.title_en || '');
     const all = (data||[]).filter(k => !k.expires_on || k.expires_on >= todayISO());
@@ -2614,6 +2653,11 @@ function openTreatmentForm(clientId, editT){
         p_voucher_label: document.getElementById('tfVLabel').value.trim(), p_voucher_amount: +document.getElementById('tfVAmt').value || 0 });
       btn.disabled = false; btn.textContent = 'Save changes';
       if (error) return alert('Could not save: ' + error.message);
+      { const code = document.getElementById('tfCoupon').value.trim().toUpperCase(), newCode = code && code !== (window._edCurCode||'').toUpperCase() ? code : '';
+        if (window._edRw !== undefined || window._edRelease || newCode){
+          const xr = await sb.rpc('ngd_treatment_set_extras', { p_id: editT.id, p_set_reward: window._edRw !== undefined, p_reward_use: window._edRw || null, p_release_coupon: !!(window._edRelease || (newCode && window._edCurCode)), p_code: newCode || null });
+          if (xr.error) alert('Saved, but the discount/coupon was not: ' + xr.error.message);
+        } }
       if ((window._tfArea || 'hands') !== (editT.area || 'hands')) { const ar = await sb.rpc('ngd_set_treatment_area', { p_id: editT.id, p_area: window._tfArea }); if (ar.error) alert('Saved, but hands/feet was not: ' + ar.error.message); }
       const tipNew = +document.getElementById('tfTip').value || 0;
       if (tipNew !== (editT.tip || 0)) { const tr = await sb.rpc('ngd_set_treatment_tip', { p_id: editT.id, p_tip: tipNew }); if (tr.error) alert('Saved, but the tip was not: ' + tr.error.message); }
