@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261211121136';
+(function(){ var B='20261211150148';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1923,11 +1923,7 @@ function treatmentRowHtml(t){
     <div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600; border-top:1px solid var(--text); margin-top:4px; padding-top:4px;"><span>Total</span><span>Rp ${rupiah(t.total)}</span></div>
     ${t.dp_amount ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>− DP</span><span>Rp ${rupiah(t.dp_amount)}</span></div><div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600;"><span>Sisa bayar</span><span>Rp ${rupiah(Math.max(0, t.total - t.dp_amount))}</span></div>` : ''}
     ${t.tip ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>Tip for ${esc(t.artist_name||'the nail artist')}</span><span>Rp ${rupiah(t.tip)}</span></div>` : ''}
-    ${(() => { const can = isOwner || currentUser.role === 'Admin' || [t.artist_id, t.created_by].includes(currentUser.id);
-      const pb = (m, lab) => `<button class="pill tap" data-paym="${m}" data-payt="${t.id}" style="flex:1; text-align:center; font-size:11px; padding:6px 8px; ${t.pay_method === m ? 'background:var(--text); color:var(--bg); border-color:var(--text);' : ''}">${lab}</button>`;
-      return `<div style="margin-top:6px; border:1px solid ${t.pay_method ? 'var(--hairline)' : '#B0566A'}; border-radius:12px; padding:7px 9px;">
-        <div class="row" style="justify-content:space-between; align-items:center;"><span style="font-size:11px; font-weight:600; color:${t.pay_method ? '#2F5D2A' : '#B0566A'};">${t.pay_method ? '✓ Paid · ' + (t.pay_method === 'cash' ? 'cash' : 'transfer') : 'Not paid yet'}</span></div>
-        ${can ? `<div class="row" style="gap:6px; margin-top:6px;">${pb('transfer','💳 Transfer')}${pb('cash','💵 Cash')}</div>` : ''}</div>`; })()}
+    ${payBoxHtml(t)}
     ${(isOwner || currentUser.role === 'Admin') && (Date.now() - new Date((t.treatment_date || '1970-01-01') + 'T00:00:00').getTime()) <= 3 * 86400000 ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
     ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message</button>` : ''}
@@ -1938,17 +1934,27 @@ function treatmentRowHtml(t){
   </div>`;
 }
 // Thank-you DM after a treatment (Gisel's wording, 10 Dec 2026)
+function payBoxHtml(t){
+  const can = isOwner || currentUser.role === 'Admin' || [t.artist_id, t.created_by].includes(currentUser.id);
+  const m = t.pay_method, st = m ? (t.pay_status || 'unknown') : null;
+  const on = 'background:var(--text); color:var(--bg); border-color:var(--text);';
+  const pb = (attr, val, lab, act) => `<button class="pill tap" ${attr}="${val}" data-payt="${t.id}" style="flex:1; text-align:center; font-size:11px; padding:6px 8px; ${act ? on : ''}">${lab}</button>`;
+  const head = !m ? ['Not paid yet', '#B0566A', '#B0566A'] : st === 'paid' ? ['✓ Paid · ' + m, '#2F5D2A', 'var(--hairline)'] : [(m === 'cash' ? 'Cash' : 'Transfer') + ' · belum tahu sudah masuk', '#9A6B1F', '#E0C48A'];
+  return `<div data-paybox="${t.id}" style="margin-top:6px; border:1px solid ${head[2]}; border-radius:12px; padding:7px 9px;">
+    <span style="font-size:11px; font-weight:600; color:${head[1]};">${head[0]}</span>
+    ${can ? `<div class="row" style="gap:6px; margin-top:6px;">${pb('data-paym','transfer','💳 Transfer', m === 'transfer')}${pb('data-paym','cash','💵 Cash', m === 'cash')}</div>
+      ${m ? `<div class="row" style="gap:6px; margin-top:6px;">${pb('data-pays','paid','✓ Paid', st === 'paid')}${pb('data-pays','unknown','Belum tahu', st === 'unknown')}</div>` : ''}` : ''}</div>`;
+}
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-paym]'); if (!b) return;
-  const id = b.dataset.payt, t = (window.TMAP||{})[id] || {}, m = t.pay_method === b.dataset.paym ? null : b.dataset.paym;
-  if (m === null && !confirm('Mark this as not paid yet?')) return;
-  b.disabled = true; const { error } = await sb.rpc('ngd_set_treatment_pay', { p_id: id, p_method: m }); b.disabled = false;
+  const b = e.target.closest('[data-paym],[data-pays]'); if (!b) return;
+  const id = b.dataset.payt, t = (window.TMAP||{})[id]; if (!t) return;
+  let m = t.pay_method, st = t.pay_method ? (t.pay_status || 'unknown') : null;
+  if (b.dataset.paym){ if (m === b.dataset.paym){ if (!confirm('Mark this as not paid yet?')) return; m = null; st = null; } else { m = b.dataset.paym; st = 'unknown'; } }
+  else st = b.dataset.pays;
+  b.disabled = true; const { error } = await sb.rpc('ngd_set_treatment_pay', { p_id: id, p_method: m, p_status: st }); b.disabled = false;
   if (error) return alert('Could not save: ' + error.message);
-  t.pay_method = m;
-  document.querySelectorAll(`[data-payt="${id}"]`).forEach(x => { const on = x.dataset.paym === m; x.style.background = on ? 'var(--text)' : ''; x.style.color = on ? 'var(--bg)' : ''; x.style.borderColor = on ? 'var(--text)' : '';
-    const box = x.parentElement.parentElement; box.style.borderColor = m ? 'var(--hairline)' : '#B0566A';
-    const lab = box.querySelector('span'); lab.textContent = m ? '✓ Paid · ' + m : 'Not paid yet'; lab.style.color = m ? '#2F5D2A' : '#B0566A'; });
-  if (typeof loadTreatments === 'function') loadTreatments();
+  t.pay_method = m; t.pay_status = m ? st : null;
+  document.querySelectorAll(`[data-paybox="${id}"]`).forEach(x => { x.outerHTML = payBoxHtml(t); });
 });
 function showCopySheet(msg){
   const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
@@ -2694,7 +2700,7 @@ function openTreatmentForm(clientId, editT){
     const payload = { client_id, treatment_date: document.getElementById('tfDate').value || todayISO(), artist_id: artist ? artist.id : null, artist_name: artistName,
       items, discount_label: document.getElementById('tfDiscLabel').value.trim() || null, discount_amount: +document.getElementById('tfDisc').value || 0,
       voucher_label: document.getElementById('tfVLabel').value.trim() || null, voucher_amount: +document.getElementById('tfVAmt').value || 0,
-      total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, pay_method: window._tfPay || null, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', area: window._tfType === 'press_on' ? 'hands' : (window._tfArea || 'hands'), counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
+      total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, pay_method: window._tfPay || null, pay_status: window._tfPay ? 'unknown' : null, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', area: window._tfType === 'press_on' ? 'hands' : (window._tfArea || 'hands'), counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
         const R = window._tfReward; if (window._tfType === 'press_on' || !R || !R.opts.length) return null;
         const sel = box.querySelector('input[name="tfRw"]:checked'); const pick = sel && sel.value !== 'none' ? R.opts[+sel.value] : null;
         return { earned: R.earned, use: pick ? (pick.from === 'birthday' ? {from:'birthday', key:pick.key} : pick.from === 'now' ? {from:'now', cycle:pick.cycle} : {from:'saved', cycle:pick.cycle, earned_visit:pick.earned_visit}) : null };
