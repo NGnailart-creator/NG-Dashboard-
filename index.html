@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261211152042';
+(function(){ var B='20261212181539';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -2395,7 +2395,6 @@ function openTreatmentForm(clientId, editT){
         : `✓ <b>${esc(data.title_en||'Coupon')}</b>${data.value_text ? ' — ' + esc(data.value_text) : ''} · for ${esc(who)}. Dipakai saat disimpan. Nilainya otomatis terisi di kolom Voucher (bisa diubah).`;
       if (data.status === 'active' && !expired){
         window._cpnKind = data.kind;
-        if (data.kind === 'vip') info.innerHTML += '<br>⚠️ VIP 5% can\'t be combined with a loyalty reward or the birthday discount. Pick “No reward this visit”.';
         if (data.kind === 'vip_friend') info.innerHTML += '<br>Friend code: only for this client\'s first visit.';
         const vl = document.getElementById('tfVLabel'), va = document.getElementById('tfVAmt'), v = String(data.value_text || '');
         vl.value = (data.title_en || 'Voucher').replace(/^Pick a gift:\s*/i, '').replace(/\.$/, '');
@@ -2706,7 +2705,6 @@ function openTreatmentForm(clientId, editT){
         return { earned: R.earned, use: pick ? (pick.from === 'birthday' ? {from:'birthday', key:pick.key} : pick.from === 'now' ? {from:'now', cycle:pick.cycle} : {from:'saved', cycle:pick.cycle, earned_visit:pick.earned_visit}) : null };
       })() };
     if (payload.reward && payload.reward.use && payload.reward.use.from !== 'birthday' && [2,5,10].includes(payload.reward.use.cycle) && !(+payload.discount_amount)) return alert('A loyalty reward is picked, but the discount is still Rp 0.\n\nFill in the reward amount in the Gift step before saving.');
-    if (window._cpnKind === 'vip' && document.getElementById('tfCoupon').value.trim() && payload.reward && payload.reward.use) return alert('VIP 5% can\'t be combined with a loyalty reward or the birthday discount.\n\nChoose “No reward this visit”, or remove the VIP code.');
     const btn = document.getElementById('tfSave'); btn.disabled = true; btn.textContent = 'Saving…';
     const { data, error } = await sb.from('ngd_treatments').insert(payload).select().single();
     btn.disabled = false; btn.textContent = window._tfType === 'press_on' ? 'Save press-on order' : 'Save treatment';
