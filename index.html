@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214162300';
+(function(){ var B='20261214162857';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -248,7 +248,7 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card" id="dpCxCard" style="display:none; border:1.5px solid #B0566A;">
     <div class="eyebrow" style="color:#B0566A;">Cancelled bookings</div>
     <div class="title" style="font-size:14px;">DP: forfeited or not?</div>
-    <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">These bookings were cancelled after the DP was paid. The DP is filled in as Rp 100.000 — change it only if it was different. The system splits it 50% studio / 50% nail artist.</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">These bookings were cancelled after the DP was paid. The DP is filled in as Rp 100.000 — change it only if it was different. The system splits it 50% studio / 50% nail artist right away.</div>
     <div id="dpCxList" style="margin-top:6px;"></div>
   </div>
   <div class="card" id="visitCard" style="display:none;">
@@ -4000,7 +4000,7 @@ document.addEventListener('click', async e => {
     ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:88vh; overflow:auto;">
       <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:15px;">Cancel booking · ${esc(a.client_name || 'Client')}</b><button class="btn-ghost tap" data-bkcxx style="padding:4px 10px;">✕</button></div>
       <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${a.appt_date ? dayLabel(a.appt_date) + ' · ' + minToHM(a.start_min) : ''} · ${esc(a.artist_name || '')}</div>
-      ${opt('dp', 'Client cancelled · DP forfeited', 'The DP is split 50% studio / 50% nail artist. It goes to Treatments to be confirmed.', paid)}
+      ${opt('dp', 'Client cancelled · DP forfeited', 'The DP is split 50% studio / 50% nail artist right away.', paid)}
       ${opt('none', 'Cancel without forfeiting the DP', 'No DP, or the DP is returned. No income for the studio or the nail artist.', !paid)}
       <textarea id="bkcxReason" placeholder="Reason shown to the client (optional)" style="margin-top:10px; min-height:54px;"></textarea>
       <button class="btn-primary tap" data-bkcxok style="width:100%; margin-top:12px;">Cancel booking</button></div>`;
@@ -4010,11 +4010,12 @@ document.addEventListener('click', async e => {
       const ok = ev.target.closest('[data-bkcxok]'); if (!ok) return;
       const k = ov.querySelector('input[name=bkcx]:checked').value, dp = +((ov.querySelector('#bkcxDp')||{}).value) || 0;
       if (k === 'dp' && dp <= 0) return alert('Enter the DP amount.');
+      if (!confirm(`Are you sure you want to cancel ${a.client_name || 'this'} booking? ` + (k === 'dp' ? `The DP of Rp ${rupiah(dp)} is forfeited (50% studio / 50% ${a.artist_name || 'nail artist'}).` : 'The DP is not forfeited.') + ' The slot opens again.')) return;
       ok.disabled = true;
       const { error } = await sb.rpc('ngd_team_cancel_booking', { p_id: a.id, p_reason: ov.querySelector('#bkcxReason').value }); if (error){ ok.disabled = false; return alert(error.message); }
       { const r2 = await sb.rpc('ngd_dp_cx_decide', { p_appt: a.id, p_forfeit: k === 'dp', p_amount: k === 'dp' ? dp : 0, p_note: 'Client cancelled' }); if (r2.error && k === 'dp') alert('Booking cancelled, but the DP was not recorded: ' + r2.error.message); }
       ov.remove(); loadAppts(); renderBkMonth(); reloadCal();
-      alert(k === 'dp' ? `Cancelled. The DP of Rp ${rupiah(dp)} is in Treatments, waiting to be confirmed (50% studio / 50% nail artist).` : 'Cancelled. The DP was not forfeited.');
+      alert(k === 'dp' ? `Cancelled. Rp ${rupiah(Math.round(dp/2))} goes to ${a.artist_name || 'the nail artist'}, Rp ${rupiah(dp - Math.round(dp/2))} to the studio. The slot is open again.` : 'Cancelled. The DP was not forfeited. The slot is open again.');
     });
     return; }
 });
@@ -4243,11 +4244,12 @@ document.addEventListener('click', e => {
     const ok = ev.target.closest('[data-cx="ok"]'); if (!ok) return;
     const k = ov.querySelector('input[name=cxk]:checked').value, dp = +ov.querySelector('#cxDp').value || 0;
     if (k === 'dp' && dp <= 0) return alert(idl ? 'Isi jumlah DP-nya.' : 'Enter the DP amount.');
+    if (!confirm(idl ? (k === 'dp' ? `Yakin? DP Rp ${rupiah(dp)} hangus, dibagi 50% studio / 50% ${i.artist}.` : 'Yakin? Treatment ini ditandai batal, DP tidak hangus.') : (k === 'dp' ? `Are you sure? The DP of Rp ${rupiah(dp)} is forfeited, split 50% studio / 50% ${i.artist}.` : 'Are you sure? This treatment is marked as cancelled, the DP is not forfeited.'))) return;
     ok.disabled = true;
     const { data, error } = await sb.rpc('ngd_mark_treatment_cancelled', { p_client: i.cid, p_date: i.date, p_artist: i.aid, p_forfeit: k === 'dp', p_dp: k === 'dp' ? dp : 0, p_note: ov.querySelector('#cxNote').value });
     ok.disabled = false; if (error) return alert(error.message);
     ov.remove(); loadHomeLog(); if (typeof loadTreatments === 'function') loadTreatments();
-    alert(k === 'dp' ? (idl ? `Tersimpan. DP hangus Rp ${rupiah(data.dp)} masuk ke Treatments untuk dikonfirmasi.` : `Saved. The forfeited DP of Rp ${rupiah(data.dp)} is in Treatments, waiting to be confirmed.`) : (idl ? 'Tersimpan. Treatment ini ditandai batal.' : 'Saved. This treatment is marked as cancelled.'));
+    alert(k === 'dp' ? (idl ? `Tersimpan. DP hangus Rp ${rupiah(data.dp)} sudah dibagi 50% studio / 50% nail artist.` : `Saved. The forfeited DP of Rp ${rupiah(data.dp)} is split 50% studio / 50% nail artist.`) : (idl ? 'Tersimpan. Treatment ini ditandai batal.' : 'Saved. This treatment is marked as cancelled.'));
   });
 });
 document.addEventListener('click', e => { const b = e.target.closest('[data-homeset]'); if (b){ window._fromHome = true; openSetEditor(b.dataset.homeset); } });
@@ -4847,11 +4849,13 @@ document.addEventListener('click', async e => {
   const [id, f] = b.dataset.dpcx.split('|'), row = b.closest('[data-dpcxrow]');
   const amt = +((row && row.querySelector('[data-dpcxamt]') || {}).value) || 0;
   if (f === '1' && amt <= 0) return alert('Enter the DP amount.');
+  const who = (DPCX.find(a => a.id === id) || {});
+  if (!confirm(f === '1' ? `Are you sure? ${who.client || 'This client'}'s DP of Rp ${rupiah(amt)} is forfeited: Rp ${rupiah(Math.round(amt/2))} to ${who.artist || 'the nail artist'}, Rp ${rupiah(amt - Math.round(amt/2))} to the studio.` : `Are you sure? ${who.client || 'This client'}'s DP is not forfeited (no income).`)) return;
   b.disabled = true;
   const { data, error } = await sb.rpc('ngd_dp_cx_decide', { p_appt: id, p_forfeit: f === '1', p_amount: f === '1' ? amt : 0, p_note: 'Client cancelled' });
   if (error){ b.disabled = false; return alert(error.message); }
   DPCX = DPCX.filter(a => a.id !== id); renderDpCx();
-  if (f === '1'){ if (typeof loadTreatments === 'function') loadTreatments(); alert(`Saved. The DP of Rp ${rupiah(data.dp)} is in Treatments. Confirm it there and 50% goes to the nail artist.`); }
+  if (f === '1' && typeof loadTreatments === 'function') loadTreatments();
 });
 
 // ---- home: greeting, today's bookings, team announcements
