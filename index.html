@@ -4970,7 +4970,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     <div class="card">
       <div class="eyebrow">Fida · training</div>
       <div class="title">Free models</div>
-      <div style="font-size:11.5px; color:var(--muted); margin-top:6px;">Sign-ups from the public form. Check the photos, contact the person on WhatsApp / Instagram / Threads, then tap <b>Confirm</b>. Confirming one person closes that date on the form. Other sign-ups for the same date stay here, so tap <b>Not chosen</b> for them.</div>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:6px;">Sign-ups from the public form. Check the photos, contact the person on WhatsApp / Instagram / Threads, then tap <b>Confirm</b>. Confirming puts her on Fida's schedule as a free client (so Fida practises check-in and the treatment log, price Rp 0) and closes that date on the form. Other sign-ups for the same date stay here, so tap <b>Not chosen</b> for them.</div>
       <div class="row" style="margin-top:10px; gap:6px;">
         <input id="modLink" readonly value="${FORM_URL}" style="font-size:11px;">
         <button class="btn-ghost tap" id="modCopy" style="white-space:nowrap; font-size:11px;">Copy link</button>
@@ -5085,10 +5085,10 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     if (st === 'approved'){
       const other = REQ.find(x => x.id !== r.id && x.slot_date === r.slot_date && (x.status === 'approved' || x.status === 'done'));
       if (other && !confirm(other.name + ' is already confirmed for ' + fmtD(r.slot_date) + '. Confirm ' + r.name + ' as well?')) return;
-      if (!confirm('Confirm ' + r.name + ' for ' + fmtD(r.slot_date) + ' at ' + r.slot_time.replace(':', '.') + '?\nThis date will close on the form. Remember to tell her on WhatsApp / Instagram / Threads.')) return;
+      if (!confirm('Confirm ' + r.name + ' for ' + fmtD(r.slot_date) + ' at ' + r.slot_time.replace(':', '.') + '?\nShe will be put on Fida\'s schedule (free, as a client card), so Fida checks in and logs the treatment as usual. The date closes on the form. Remember to tell her on WhatsApp / Instagram / Threads.')) return;
     } else if (!confirm('Mark ' + r.name + ' as "' + STL[st] + '"?')) return;
-    const { error } = await sb.from('ngd_model_requests').update({ status: st, handled_by: currentUser.name, handled_at: new Date().toISOString() }).eq('id', r.id);
-    if (error) return alert(error.message); loadModels();
+    const { error } = await sb.rpc('ngd_model_set_status', { p_id: r.id, p_status: st });
+    if (error) return alert(error.message); loadModels(); if (typeof renderBkMonth === 'function') renderBkMonth({ auto:true });
   });
   document.addEventListener('change', async e => {
     const i = e.target.closest('[data-modnote]'); if (!i) return;
