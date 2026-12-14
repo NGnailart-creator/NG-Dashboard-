@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214133901';
+(function(){ var B='20261214160520';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -244,6 +244,12 @@ pages.insertAdjacentHTML('beforeend', `
     <div class="title" style="font-size:14px;" id="homeLogTitle">Not logged yet</div>
     <div style="font-size:10.5px; color:var(--muted); margin-top:3px;" id="homeLogHint"></div>
     <div id="homeLogList" style="margin-top:6px;"></div>
+  </div>
+  <div class="card" id="dpCxCard" style="display:none; border:1.5px solid #B0566A;">
+    <div class="eyebrow" style="color:#B0566A;">Cancelled bookings</div>
+    <div class="title" style="font-size:14px;">DP: forfeited or not?</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">These bookings were cancelled after the DP was paid. Choose for each one. A forfeited DP is split 50% studio / 50% nail artist.</div>
+    <div id="dpCxList" style="margin-top:6px;"></div>
   </div>
   <div class="card" id="visitCard" style="display:none;">
     <div class="row" style="justify-content:space-between; align-items:center;"><div class="eyebrow">Website visitors</div><div class="row" style="gap:4px;"><button class="pill tap" data-vdays="7" style="font-size:10px; padding:4px 9px;">7 days</button><button class="pill tap" data-vdays="30" style="font-size:10px; padding:4px 9px;">30 days</button></div></div>
@@ -4006,7 +4012,7 @@ document.addEventListener('click', async e => {
       if (k === 'dp' && dp <= 0) return alert('Enter the DP amount.');
       ok.disabled = true;
       const { error } = await sb.rpc('ngd_team_cancel_booking', { p_id: a.id, p_reason: ov.querySelector('#bkcxReason').value }); if (error){ ok.disabled = false; return alert(error.message); }
-      if (k === 'dp'){ const r2 = await sb.rpc('ngd_record_dp_forfeit', { p_appt: a.id, p_amount: dp, p_note: 'Client cancelled' }); if (r2.error) alert('Booking cancelled, but the DP was not recorded: ' + r2.error.message); }
+      { const r2 = await sb.rpc('ngd_dp_cx_decide', { p_appt: a.id, p_forfeit: k === 'dp', p_amount: k === 'dp' ? dp : 0, p_note: 'Client cancelled' }); if (r2.error && k === 'dp') alert('Booking cancelled, but the DP was not recorded: ' + r2.error.message); }
       ov.remove(); loadAppts(); renderBkMonth(); reloadCal();
       alert(k === 'dp' ? `Cancelled. The DP of Rp ${rupiah(dp)} is in Treatments, waiting to be confirmed (50% studio / 50% nail artist).` : 'Cancelled. The DP was not forfeited.');
     });
@@ -4814,9 +4820,43 @@ document.addEventListener('click', async e => {
   }
 });
 
+
+// ---- cancelled bookings with a paid DP: forfeited or not (owner/admin)
+let DPCX = [];
+async function loadDpCx(){
+  const card = document.getElementById('dpCxCard'); if (!card) return;
+  if (!isOwnerOrAdmin){ card.style.display = 'none'; return; }
+  const { data, error } = await sb.rpc('ngd_dp_cx_pending'); if (error) return;
+  DPCX = Array.isArray(data) ? data : []; renderDpCx();
+}
+function renderDpCx(){
+  const card = document.getElementById('dpCxCard'), el = document.getElementById('dpCxList'); if (!card || !el) return;
+  card.style.display = DPCX.length ? '' : 'none';
+  const via = s => s === 'ig' ? 'DP via IG' : s === 'website' ? 'DP via website' : s === 'personal' ? 'DP paid personally' : 'DP paid';
+  el.innerHTML = DPCX.map(a => `<div data-dpcxrow="${a.id}" style="border-top:1px solid var(--hairline); padding:10px 0;">
+    <div class="row" style="justify-content:space-between; align-items:center; gap:8px;"><b style="font-weight:600; font-size:13px;">${esc(a.client||'—')}</b><span class="tag">${esc(a.artist||'')}</span></div>
+    <div style="font-size:11px; color:var(--muted); margin-top:2px;">${new Date(a.date + 'T00:00:00').toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'})} · ${minToHM(a.start)} · ${via(a.dp_status)} · cancelled by ${a.cancelled_by === 'client' ? 'client' : 'team'}</div>
+    <div class="row" style="gap:6px; margin-top:7px; align-items:center;">
+      <input type="number" inputmode="numeric" data-dpcxamt placeholder="DP Rp" value="${a.dp > 0 ? a.dp : ''}" style="flex:1; min-width:0; padding:8px 10px; font-size:12px;">
+      <button class="btn-primary tap" data-dpcx="${a.id}|1" style="font-size:11px; padding:8px 10px; white-space:nowrap;">DP forfeited</button>
+    </div>
+    <button class="btn-ghost tap" data-dpcx="${a.id}|0" style="width:100%; margin-top:6px; font-size:11px; padding:7px;">Not forfeited (DP returned / moved)</button></div>`).join('');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-dpcx]'); if (!b) return;
+  const [id, f] = b.dataset.dpcx.split('|'), row = b.closest('[data-dpcxrow]');
+  const amt = +((row && row.querySelector('[data-dpcxamt]') || {}).value) || 0;
+  if (f === '1' && amt <= 0) return alert('Enter the DP amount.');
+  b.disabled = true;
+  const { data, error } = await sb.rpc('ngd_dp_cx_decide', { p_appt: id, p_forfeit: f === '1', p_amount: f === '1' ? amt : 0, p_note: 'Client cancelled' });
+  if (error){ b.disabled = false; return alert(error.message); }
+  DPCX = DPCX.filter(a => a.id !== id); renderDpCx();
+  if (f === '1'){ if (typeof loadTreatments === 'function') loadTreatments(); alert(`Saved. The DP of Rp ${rupiah(data.dp)} is in Treatments. Confirm it there and 50% goes to the nail artist.`); }
+});
+
 // ---- home: greeting, today's bookings, team announcements
 function renderHome(){
-  loadHomeLog();
+  loadHomeLog(); loadDpCx();
   const id = currentLang === 'id', h = new Date().getHours();
   const greet = id ? (h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam') : (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
   document.getElementById('homeGreet').textContent = `${greet}, ${currentUser.name}`;
