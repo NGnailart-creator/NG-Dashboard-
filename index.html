@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214162857';
+(function(){ var B='20261214163317';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -3448,11 +3448,47 @@ async function reloadCal(){
     (CAL_BOOKINGS[key] = CAL_BOOKINGS[key] || []).push({ id:b.id, client:b.client_name, artist:b.artist, time:b.booking_time, service:b.service, status:b.status, group:b.is_group, people:b.people||[] }); });
   try { keepScroll(() => { renderCalGrid(); showCalDay(); }); } catch(_) {}
 }
+// ---- cancelled this month (owner/admin: everyone; nail artists: their own clients)
+let CXL_M = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
+calPage.insertAdjacentHTML('beforeend', `<div class="card" id="cxlCard">
+  <div class="row" style="justify-content:space-between; align-items:center;"><div><div class="eyebrow">Cancellations</div><div class="title" id="cxlTitle">Cancelled this month</div></div>
+    <div class="row" style="gap:4px;"><button class="pill tap" data-cxlm="-1" style="padding:4px 10px;">‹</button><button class="pill tap" data-cxlm="1" style="padding:4px 10px;">›</button></div></div>
+  <div id="cxlSum" style="font-size:11px; color:var(--muted); margin-top:4px;"></div>
+  <div id="cxlList" style="margin-top:6px;"></div></div>`);
+async function loadCancelLog(){
+  const el = document.getElementById('cxlList'); if (!el) return;
+  const pad = n => String(n).padStart(2,'0'), y = CXL_M.y, m = CXL_M.m;
+  const from = `${y}-${pad(m+1)}-01`, to = `${y}-${pad(m+1)}-${pad(new Date(y, m+1, 0).getDate())}`;
+  const now = new Date(), cur = now.getFullYear() === y && now.getMonth() === m;
+  const mname = new Date(y, m, 1).toLocaleDateString('en-GB', {month:'long', year:'numeric'});
+  document.getElementById('cxlTitle').textContent = cur ? 'Cancelled this month' : 'Cancelled in ' + mname;
+  el.innerHTML = '<div style="font-size:12px; color:var(--muted);">Loading…</div>';
+  const { data, error } = await sb.rpc('ngd_cancel_log', { p_from: from, p_to: to });
+  if (error){ el.innerHTML = `<div style="font-size:12px; color:var(--muted);">${esc(error.message)}</div>`; return; }
+  const L = Array.isArray(data) ? data : [];
+  const nf = L.filter(x => x.forfeit > 0), byC = L.filter(x => x.by === 'client').length;
+  document.getElementById('cxlSum').textContent = L.length ? `${mname} · ${L.length} cancelled · ${byC} by client · ${nf.length} DP forfeited${nf.length ? ' (Rp ' + rupiah(nf.reduce((a,x) => a + (+x.forfeit||0), 0)) + ')' : ''}` : mname;
+  const dpTag = x => x.forfeit > 0 ? `<span class="tag" style="background:#b0525c; color:#fff;">DP forfeited · Rp ${rupiah(x.forfeit)}</span>`
+    : x.dp_cx === 'none' ? '<span class="tag">DP not forfeited</span>'
+    : (x.dp_status && x.dp_status !== 'none') ? '<span class="tag" style="border:1px solid #b0525c; color:#b0525c; background:transparent;">DP: not decided yet</span>'
+    : '<span class="tag">No DP</span>';
+  el.innerHTML = L.length ? L.map(x => `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
+    <div class="row" style="justify-content:space-between; align-items:center; gap:8px;"><b style="font-weight:600; font-size:13px;">${esc(x.client || '—')}</b><span class="tag">${esc(x.artist || '')}</span></div>
+    <div style="font-size:11px; color:var(--muted); margin-top:2px;">Booking ${new Date(x.date + 'T00:00:00').toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'})} · ${minToHM(x.start)} · cancelled ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})} by ${x.by === 'client' ? 'client' + (x.kind === 'reschedule' ? ' (to reschedule)' : '') : esc(x.by_name || 'team')}</div>
+    ${x.reason ? `<div style="font-size:11.5px; margin-top:2px;">“${esc(x.reason)}”</div>` : ''}
+    <div style="margin-top:5px;">${dpTag(x)}</div></div>`).join('')
+    : `<div style="font-size:12px; color:var(--muted);">No cancellations ${cur ? 'this month' : 'in ' + mname}.</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cxlm]'); if (!b) return;
+  CXL_M.m += +b.dataset.cxlm; if (CXL_M.m < 0){ CXL_M.m = 11; CXL_M.y--; } if (CXL_M.m > 11){ CXL_M.m = 0; CXL_M.y++; }
+  loadCancelLog();
+});
 async function loadAppts(){
   const { data } = await sb.from('ngd_appointments').select('*').gte('appt_date', todayISO()).order('appt_date').order('start_min');
   const now = new Date();
   APPTS = (data||[]).map(a => (a.status === 'awaiting_dp' && a.hold_until && new Date(a.hold_until) <= now) ? {...a, status:'expired'} : a);
-  loadWaitlist();
+  loadWaitlist(); loadCancelLog();
   keepScroll(() => { renderBkRequests(); renderBkUpcoming(); if (document.getElementById('homeGreet')) renderHome(); });
   const pend = APPTS.filter(a => canManageAppt(a) && (a.status === 'awaiting_approval' || a.status === 'awaiting_dp')).length;
   const nb = document.querySelector('.navbtn[data-key="calendar"]');
