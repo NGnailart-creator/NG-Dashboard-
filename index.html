@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214121834';
+(function(){ var B='20261214131017';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1915,7 +1915,7 @@ function treatmentRowHtml(t){
   const canConfirm = (isOwner || currentUser.role === 'Admin') && t.status === 'pending';
   return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
     <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(client ? client.name : 'Client')}</b><span class="tag">${esc(t.status)}</span></div>
-    <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.order_type === 'press_on' ? '📦 Press-on order · ' : ''}${t.area === 'feet' ? '🦶 Feet · ' : t.area === 'both' ? '🤲🦶 Hands + feet · ' : ''}${t.treatment_date} · ${esc(t.artist_name||'')}</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.order_type === 'press_on' ? '📦 Press-on order · ' : t.order_type === 'cancel_dp' ? '❌ Client cancel · DP forfeited · ' : ''}${t.area === 'feet' ? '🦶 Feet · ' : t.area === 'both' ? '🤲🦶 Hands + feet · ' : ''}${t.treatment_date} · ${esc(t.artist_name||'')}</div>
     ${items}
     ${t.discount_amount ? `<div class="row" style="justify-content:space-between; font-size:12px; color:#B0566A;"><span>${esc(t.discount_label||'Discount')}</span><span>−${rupiah(t.discount_amount)}</span></div>` : ''}
     ${t.voucher_amount ? `<div class="row" style="justify-content:space-between; font-size:12px; color:#B0566A;"><span>${esc(t.voucher_label||'Voucher')} <span style="color:var(--muted); font-size:10.5px;">(studio)</span></span><span>−${rupiah(t.voucher_amount)}</span></div>` : ''}
@@ -1926,9 +1926,9 @@ function treatmentRowHtml(t){
     ${payBoxHtml(t)}
     ${(isOwner || currentUser.role === 'Admin') && (Date.now() - new Date((t.treatment_date || '1970-01-01') + 'T00:00:00').getTime()) <= 3 * 86400000 ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
-    ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message</button>` : ''}
+    ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' && t.order_type !== 'cancel_dp' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message</button>` : ''}
     ${canConfirm ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-primary tap" data-confirm="${t.id}" style="flex:1; font-size:11px; padding:7px;">✓ Confirm price</button></div>` : ''}
-    ${(SETS_BY_T[t.id]||[]).length ? `<button class="btn-ghost tap" data-viewsets="${t.client_id}" data-viewset="${(SETS_BY_T[t.id]||[])[0].id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Today's Set · ${(SETS_BY_T[t.id]||[]).some(x => x.status==='sent' && new Date(x.expires_at) > new Date()) ? 'sent ✓ · lihat' : 'lihat'}</button>`
+    ${t.order_type === 'cancel_dp' ? '' : (SETS_BY_T[t.id]||[]).length ? `<button class="btn-ghost tap" data-viewsets="${t.client_id}" data-viewset="${(SETS_BY_T[t.id]||[])[0].id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Today's Set · ${(SETS_BY_T[t.id]||[]).some(x => x.status==='sent' && new Date(x.expires_at) > new Date()) ? 'sent ✓ · lihat' : 'lihat'}</button>`
       : (isOwner || currentUser.role === 'Admin' || t.created_by === currentUser.id || t.artist_id === currentUser.id) ? `<button class="btn-ghost tap" data-mkset="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:7px;">📸 Kirim Today's Set</button>` : ''}
     ${canEditTreat(t) ? `<div class="row" style="justify-content:flex-end; gap:18px; margin-top:10px; font-size:11px;"><span class="tap" data-edittreat="${t.id}" style="cursor:pointer; text-decoration:underline;">✎ Edit</span><span class="tap" data-deltreat="${t.id}" style="cursor:pointer; text-decoration:underline; color:#8A2D1F;">Delete</span></div>` : ''}
   </div>`;
@@ -3067,7 +3067,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
       document.getElementById('finTop').innerHTML = `
         <div style="font-size:11px; color:var(--muted);">Your pay for ${finLabel()}</div>
         <div style="font-size:28px; font-weight:600; margin-top:2px;">Rp ${rupiah(me ? me.commission + (me.tips||0) : 0)}</div>
-        <div style="font-size:11px; color:var(--muted);">${me && me.rate != null ? `${me.rate}% after ${me.cost_pct}% studio costs${me.tips ? ' · includes Rp ' + rupiah(me.tips) + ' in tips' : ''}` : 'Your commission rate isn\'t set yet — ask Gisel.'}</div>
+        <div style="font-size:11px; color:var(--muted);">${me && me.rate != null ? `${me.rate}% after ${me.cost_pct}% studio costs${me.tips ? ' · includes Rp ' + rupiah(me.tips) + ' in tips' : ''}${me.cancels ? ' · includes Rp ' + rupiah(me.cancel_share) + ' from client cancels (50% of the DP)' : ''}` : 'Your commission rate isn\'t set yet — ask Gisel.'}</div>
         <div class="row" style="gap:6px; margin-top:10px;">${box(r.count, 'treatments')}${box(r.clients, 'clients')}${box('Rp ' + Math.round(r.gross / 1000) + 'K', 'service value')}</div>
         <div data-info style="font-size:11px; color:var(--muted); margin-top:8px;">Loyalty-card rewards (free designs, 15% off) and manual discounts come off your service value before your rate. The free base at stamp 10, birthday treats, gifts and vouchers are covered by the studio. Tips are 100% yours.</div>
         ${r.pending_count ? `<div style="font-size:11px; color:var(--muted); margin-top:6px;">⏳ ${r.pending_count} treatment${r.pending_count>1?'s':''} waiting for confirmation — counted once confirmed.</div>` : ''}`;
@@ -3085,7 +3085,8 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         <div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Studio costs ${a.cost_pct != null ? a.cost_pct : 20}%${a.press ? ` + press-on ${a.press}×` : ''}</span><span>− Rp ${rupiah(a.costs)}</span></div>
         <div class="row" style="justify-content:space-between; padding:4px 0 0; border-top:1px solid var(--hairline); font-weight:600;"><span>Owner income (after costs)</span><span>Rp ${rupiah(a.base)}</span></div>` : `
         <div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Studio costs ${a.cost_pct != null ? a.cost_pct : 20}%${a.press ? ` + press-on ${a.press}×` : ''}</span><span>− Rp ${rupiah(a.costs)}</span></div>
-        <div class="row" style="justify-content:space-between; padding:2px 0;"><span>${a.rate != null ? a.rate + '%' : '–'} of Rp ${rupiah(a.base)}</span><span>Rp ${rupiah(a.commission)}</span></div>
+        <div class="row" style="justify-content:space-between; padding:2px 0;"><span>${a.rate != null ? a.rate + '%' : '–'} of Rp ${rupiah(a.base - (a.cancel_share||0))}</span><span>Rp ${rupiah(a.commission - (a.cancel_share||0))}</span></div>
+        ${a.cancels ? `<div class="row" style="justify-content:space-between; padding:2px 0;"><span>Client cancel · DP 50% (${a.cancels}×)</span><span>Rp ${rupiah(a.cancel_share)}</span></div>` : ''}
         ${a.tips ? `<div class="row" style="justify-content:space-between; padding:2px 0;"><span>Tips (100%)</span><span>Rp ${rupiah(a.tips)}</span></div>` : ''}
         <div class="row" style="justify-content:space-between; padding:4px 0 0; border-top:1px solid var(--hairline); font-weight:600;"><span>Total pay</span><span>Rp ${rupiah(a.commission + (a.tips||0))}</span></div>`}
         ${a.missing_rate && a.role !== 'Owner' ? `<div style="font-size:10.5px; color:#B0566A; margin-top:3px;">Some treatments have no commission rate yet${isOwner ? ' — set it below.' : '.'}</div>` : ''}
@@ -3978,8 +3979,29 @@ document.addEventListener('click', async e => {
   if (no){ const reason = prompt('Reason for the client — the client sees this on their booking page.\nKeep it short and polite, e.g. "DP belum kami terima, silakan DM kami di Instagram."'); if (reason === null) return;
     const { error } = await sb.rpc('ngd_decide_booking', { p_id: no.dataset.bkno, p_approve: false, p_reason: reason }); if (error) return alert(error.message); loadAppts(); renderBkDay(); return; }
   const cx = e.target.closest('[data-bkcancel]');
-  if (cx){ const reason = prompt('Cancel this confirmed booking? Reason shown to the client (optional):'); if (reason === null) return;
-    const { error } = await sb.rpc('ngd_team_cancel_booking', { p_id: cx.dataset.bkcancel, p_reason: reason }); if (error) return alert(error.message); loadAppts(); renderBkMonth(); reloadCal(); return; }
+  if (cx){ const a = APPTS.find(x => x.id === cx.dataset.bkcancel) || {}; const paid = dpDone(a);
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
+    const opt = (v, t, d, on) => `<label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="bkcx" value="${v}" ${on ? 'checked' : ''} style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${t}</b><br><span style="font-size:11px; color:var(--muted);">${d}</span>${v === 'dp' ? `<input id="bkcxDp" type="number" inputmode="numeric" placeholder="DP Rp" value="${a.dp_amount || ''}" style="margin-top:8px;">` : ''}</span></label>`;
+    ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:88vh; overflow:auto;">
+      <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:15px;">Cancel booking · ${esc(a.client_name || 'Client')}</b><button class="btn-ghost tap" data-bkcxx style="padding:4px 10px;">✕</button></div>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${a.appt_date ? dayLabel(a.appt_date) + ' · ' + minToHM(a.start_min) : ''} · ${esc(a.artist_name || '')}</div>
+      ${opt('dp', 'Client cancelled · DP forfeited', 'The DP is split 50% studio / 50% nail artist. It goes to Treatments to be confirmed.', paid)}
+      ${opt('none', 'Cancel without forfeiting the DP', 'No DP, or the DP is returned. No income for the studio or the nail artist.', !paid)}
+      <textarea id="bkcxReason" placeholder="Reason shown to the client (optional)" style="margin-top:10px; min-height:54px;"></textarea>
+      <button class="btn-primary tap" data-bkcxok style="width:100%; margin-top:12px;">Cancel booking</button></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', async ev => {
+      if (ev.target === ov || ev.target.closest('[data-bkcxx]')) return ov.remove();
+      const ok = ev.target.closest('[data-bkcxok]'); if (!ok) return;
+      const k = ov.querySelector('input[name=bkcx]:checked').value, dp = +((ov.querySelector('#bkcxDp')||{}).value) || 0;
+      if (k === 'dp' && dp <= 0) return alert('Enter the DP amount.');
+      ok.disabled = true;
+      const { error } = await sb.rpc('ngd_team_cancel_booking', { p_id: a.id, p_reason: ov.querySelector('#bkcxReason').value }); if (error){ ok.disabled = false; return alert(error.message); }
+      if (k === 'dp'){ const r2 = await sb.rpc('ngd_record_dp_forfeit', { p_appt: a.id, p_amount: dp, p_note: 'Client cancelled' }); if (r2.error) alert('Booking cancelled, but the DP was not recorded: ' + r2.error.message); }
+      ov.remove(); loadAppts(); renderBkMonth(); reloadCal();
+      alert(k === 'dp' ? `Cancelled. The DP of Rp ${rupiah(dp)} is in Treatments, waiting to be confirmed (50% studio / 50% nail artist).` : 'Cancelled. The DP was not forfeited.');
+    });
+    return; }
 });
 
 // notifications bell
@@ -4195,8 +4217,8 @@ document.addEventListener('click', e => {
   ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:85vh; overflow:auto;">
     <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:15px;">${idl ? 'Treatment batal' : 'Treatment cancelled'} · ${esc(i.name)}</b><button class="btn-ghost tap" data-cx="x" style="padding:4px 10px;">✕</button></div>
     <div style="font-size:11.5px; color:var(--muted); margin:3px 0 12px;">${esc(i.artist)} · ${new Date(i.date + 'T00:00:00').toLocaleDateString(idl ? 'id-ID' : 'en-GB', {weekday:'short', day:'numeric', month:'short'})}</div>
-    <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; align-items:flex-start;"><input type="radio" name="cxk" value="none" checked style="width:auto; margin-top:2px;"><span><b style="font-size:13px;">${idl ? 'Batal saja' : 'Just cancel'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'Tidak ada DP, atau DP dikembalikan.' : 'No DP, or the DP was returned.'}</span></span></label>
-    <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="cxk" value="dp" style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${idl ? 'Batal · DP hangus' : 'Cancelled · DP forfeited'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'DP masuk sebagai pemasukan studio. Tidak dihitung sebagai kunjungan.' : 'The DP is recorded as studio income. It does not count as a visit.'}</span>
+    <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; align-items:flex-start;"><input type="radio" name="cxk" value="none" checked style="width:auto; margin-top:2px;"><span><b style="font-size:13px;">${idl ? 'Batal saja' : 'Just cancel'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'Tidak ada DP, atau DP dikembalikan. Tidak jadi pemasukan studio / nail artist.' : 'No DP, or the DP was returned. No income for the studio or the nail artist.'}</span></span></label>
+    <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="cxk" value="dp" style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${idl ? 'Batal · DP hangus' : 'Cancelled · DP forfeited'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'DP dibagi 50% studio / 50% nail artist. Tidak dihitung sebagai kunjungan.' : 'The DP is split 50% studio / 50% nail artist. It does not count as a visit.'}</span>
       <input id="cxDp" type="number" inputmode="numeric" placeholder="DP Rp" value="${i.dp || ''}" style="margin-top:8px;"></span></label>
     <textarea id="cxNote" placeholder="${idl ? 'Catatan (opsional), mis. klien sakit' : 'Note (optional), e.g. client was sick'}" style="margin-top:10px; min-height:54px;"></textarea>
     <button class="btn-primary tap" data-cx="ok" style="width:100%; margin-top:12px;">${idl ? 'Simpan' : 'Save'}</button></div>`;
