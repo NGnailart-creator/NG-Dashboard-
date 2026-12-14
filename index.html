@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261212181539';
+(function(){ var B='20261214121408';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4123,7 +4123,7 @@ async function loadHomeLog(){
     const from = dayISO(14);
     const nowMin = new Date().getHours()*60 + new Date().getMinutes();
     const all = isOwnerOrAdmin;
-    let qa = sb.from('ngd_appointments').select('client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
+    let qa = sb.from('ngd_appointments').select('client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
     let qo = sb.from('ngd_schedule_overrides').select('client_id,artist_id,odate,omin,label').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
     const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
     if (!all){ qa = qa.eq('artist_id', currentUser.id); qo = qo.eq('artist_id', currentUser.id); }
@@ -4134,7 +4134,7 @@ async function loadHomeLog(){
     if (trIds.length){ const rs = await sb.from('ngd_sets').select('treatment_id').in('treatment_id', trIds).not('sent_at','is',null); (rs.data||[]).forEach(x => sent.add(x.treatment_id)); }
     const seen = new Set(), items = [];
     for (const a of ra.data||[]){ if (!a.client_id) continue; const k = a.client_id + '|' + a.appt_date; if (seen.has(k)) continue; seen.add(k);
-      items.push({aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null}); }
+      items.push({aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
     for (const o of ro.data||[]){ const k = o.client_id + '|' + o.odate; if (seen.has(k)) continue; seen.add(k);
       items.push({aid:o.artist_id, cid:o.client_id, name:((clients.find(c => c.id === o.client_id)||{}).name) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
     // deadline: 15 min before the same artist's next client that day, otherwise 20.00
@@ -4173,9 +4173,35 @@ async function loadHomeLog(){
       return `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
       <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(i.name)}</b>${tag}</div>
       <div style="font-size:11px; color:var(--muted); margin-top:2px;">${all && i.artist ? esc(i.artist) + ' · ' : ''}${esc(missing)}${past ? ` · ${fmtD(i.date)}` : ''}</div>
-      ${msg}${btn}</div>`; }).join('');
+      ${msg}${btn}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
   } finally { HOME_LOG_BUSY = false; }
 }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-homecxl]'); if (!b) return;
+  const i = (window.HOME_TODO||[])[+b.dataset.homecxl]; if (!i) return;
+  const idl = currentLang === 'id', ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
+  ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:85vh; overflow:auto;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:15px;">${idl ? 'Treatment batal' : 'Treatment cancelled'} · ${esc(i.name)}</b><button class="btn-ghost tap" data-cx="x" style="padding:4px 10px;">✕</button></div>
+    <div style="font-size:11.5px; color:var(--muted); margin:3px 0 12px;">${esc(i.artist)} · ${new Date(i.date + 'T00:00:00').toLocaleDateString(idl ? 'id-ID' : 'en-GB', {weekday:'short', day:'numeric', month:'short'})}</div>
+    <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; align-items:flex-start;"><input type="radio" name="cxk" value="none" checked style="width:auto; margin-top:2px;"><span><b style="font-size:13px;">${idl ? 'Batal saja' : 'Just cancel'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'Tidak ada DP, atau DP dikembalikan.' : 'No DP, or the DP was returned.'}</span></span></label>
+    <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="cxk" value="dp" style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${idl ? 'Batal · DP hangus' : 'Cancelled · DP forfeited'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'DP masuk sebagai pemasukan studio. Tidak dihitung sebagai kunjungan.' : 'The DP is recorded as studio income. It does not count as a visit.'}</span>
+      <input id="cxDp" type="number" inputmode="numeric" placeholder="DP Rp" value="${i.dp || ''}" style="margin-top:8px;"></span></label>
+    <textarea id="cxNote" placeholder="${idl ? 'Catatan (opsional), mis. klien sakit' : 'Note (optional), e.g. client was sick'}" style="margin-top:10px; min-height:54px;"></textarea>
+    <button class="btn-primary tap" data-cx="ok" style="width:100%; margin-top:12px;">${idl ? 'Simpan' : 'Save'}</button></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', async ev => {
+    if (ev.target === ov || ev.target.closest('[data-cx="x"]')) return ov.remove();
+    const ok = ev.target.closest('[data-cx="ok"]'); if (!ok) return;
+    const k = ov.querySelector('input[name=cxk]:checked').value, dp = +ov.querySelector('#cxDp').value || 0;
+    if (k === 'dp' && dp <= 0) return alert(idl ? 'Isi jumlah DP-nya.' : 'Enter the DP amount.');
+    ok.disabled = true;
+    const { data, error } = await sb.rpc('ngd_mark_treatment_cancelled', { p_client: i.cid, p_date: i.date, p_artist: i.aid, p_forfeit: k === 'dp', p_dp: k === 'dp' ? dp : 0, p_note: ov.querySelector('#cxNote').value });
+    ok.disabled = false; if (error) return alert(error.message);
+    ov.remove(); loadHomeLog(); if (typeof loadTreatments === 'function') loadTreatments();
+    alert(k === 'dp' ? (idl ? `Tersimpan. DP hangus Rp ${rupiah(data.dp)} masuk ke Treatments untuk dikonfirmasi.` : `Saved. The forfeited DP of Rp ${rupiah(data.dp)} is in Treatments, waiting to be confirmed.`) : (idl ? 'Tersimpan. Treatment ini ditandai batal.' : 'Saved. This treatment is marked as cancelled.'));
+  });
+});
 document.addEventListener('click', e => { const b = e.target.closest('[data-homeset]'); if (b){ window._fromHome = true; openSetEditor(b.dataset.homeset); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-homelog]'); if (!b) return;
