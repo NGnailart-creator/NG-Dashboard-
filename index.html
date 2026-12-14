@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214131017';
+(function(){ var B='20261214133901';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1910,6 +1910,15 @@ setTimeout(() => window.loadOil && loadOil(), 1800);
 function canEditTreat(t){ return isOwner || currentUser.role === 'Admin' || (t.status === 'pending' && (t.artist_id === currentUser.id || t.created_by === currentUser.id)); }
 function treatmentRowHtml(t){
   (window.TMAP = window.TMAP || {})[t.id] = t;
+  if (!(isOwner || currentUser.role === 'Admin') && t.artist_id !== currentUser.id && t.created_by !== currentUser.id){
+    const cl = clients.find(c => c.id === t.client_id);
+    return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
+      <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(cl ? cl.name : 'Client')}</b><span class="tag">${esc(t.artist_name||'')}</span></div>
+      <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.treatment_date}${t.order_type === 'press_on' ? ' · 📦 Press-on' : t.order_type === 'cancel_dp' ? ' · ❌ Cancelled' : ''}</div>
+      ${t.order_type === 'cancel_dp' ? '' : (t.items||[]).map(i => `<div style="font-size:12px; padding:1px 0;">• ${esc(i.label)}${i.qty > 1 ? ` <span style="color:var(--muted); font-size:10.5px;">×${i.qty}</span>` : ''}</div>`).join('')}
+      ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:3px;">“${esc(t.note)}”</div>` : ''}
+      <div style="font-size:10px; color:var(--muted); margin-top:4px;">🔒 Prices of other nail artists' treatments are private.</div></div>`;
+  }
   const items = (t.items||[]).map(i => `<div class="row" style="justify-content:space-between; font-size:12px; padding:2px 0;"><span>${esc(i.label)}${i.qty>1 && i.unit_price ? ` <span style="color:var(--muted); font-size:10.5px;">(${i.qty} × ${rupiah(i.unit_price)})</span>` : i.qty>1 ? ' × '+i.qty : ''}</span><span>${rupiah(i.amount)}</span></div>`).join('');
   const client = clients.find(c => c.id === t.client_id);
   const canConfirm = (isOwner || currentUser.role === 'Admin') && t.status === 'pending';
