@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214160520';
+(function(){ var B='20261214160633';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1938,8 +1938,8 @@ function treatmentRowHtml(t){
     <div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600; border-top:1px solid var(--text); margin-top:4px; padding-top:4px;"><span>Total</span><span>Rp ${rupiah(t.total)}</span></div>
     ${t.dp_amount ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>− DP</span><span>Rp ${rupiah(t.dp_amount)}</span></div><div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600;"><span>Sisa bayar</span><span>Rp ${rupiah(Math.max(0, t.total - t.dp_amount))}</span></div>` : ''}
     ${t.tip ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>Tip for ${esc(t.artist_name||'the nail artist')}</span><span>Rp ${rupiah(t.tip)}</span></div>` : ''}
-    ${payBoxHtml(t)}
-    ${(isOwner || currentUser.role === 'Admin') && (Date.now() - new Date((t.treatment_date || '1970-01-01') + 'T00:00:00').getTime()) <= 3 * 86400000 ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
+    ${t.order_type === 'cancel_dp' ? '' : payBoxHtml(t)}
+    ${t.order_type !== 'cancel_dp' && (isOwner || currentUser.role === 'Admin') && (Date.now() - new Date((t.treatment_date || '1970-01-01') + 'T00:00:00').getTime()) <= 3 * 86400000 ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
     ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' && t.order_type !== 'cancel_dp' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message</button>` : ''}
     ${canConfirm ? `<div class="row" style="gap:6px; margin-top:8px;"><button class="btn-primary tap" data-confirm="${t.id}" style="flex:1; font-size:11px; padding:7px;">✓ Confirm price</button></div>` : ''}
