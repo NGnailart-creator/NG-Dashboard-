@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261215213000';
+(function(){ var B='20261215214000';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -5002,8 +5002,8 @@ window.loadCiEval = async function(){
     html += `<div class="card" data-cip="${adm ? adm.id : 'admin'}"><div class="eyebrow">${ct('Reminder klien', 'Client reminders')}</div>
       <div class="row" style="gap:6px; margin-top:10px;">${box2(`${a.h1_on_time}/${a.h1_total}`, ct('Reminder H-1 tepat waktu', 'Day-before on time'))}${box2(a.h1_late, ct('H-1 telat', 'Day-before late'))}${box2(a.h1_missed, ct('H-1 terlewat', 'Day-before missed'))}</div>
       <div class="row" style="gap:6px; margin-top:6px;">${box2(`${a.ll_on_time}/${a.ll_total}`, ct('Batas telat tepat waktu', 'Late-limit on time'))}${box2(a.ll_late, ct('Telat', 'Late'))}${box2(a.ll_missed, ct('Terlewat', 'Missed'))}</div>
-      ${a.open ? `<div class="eyebrow" style="margin-top:14px;">${ct('Buka dashboard sebelum 08.00', 'Opened by 08:00')}</div><div class="row" style="gap:6px; margin-top:8px;">${box2(`${a.open.on_time}/${a.open.total}`, ct('Tepat waktu', 'On time'))}${box2(a.open.late, ct('Telat', 'Late'))}${box2(a.open.avg || '–', ct('Rata-rata jam', 'Avg. time'))}</div>` : ''}
-      <div style="font-size:10.5px; color:var(--muted); margin-top:8px;">${ct('Dihitung mulai 16 Desember 2026.', 'Counted from 16 December 2026.')}</div></div>`; }
+      ${a.open ? `<div class="eyebrow" style="margin-top:14px;">${ct('Buka dashboard tepat waktu', 'Opened on time')}</div><div class="row" style="gap:6px; margin-top:8px;">${box2(`${a.open.on_time}/${a.open.total}`, ct('Tepat waktu', 'On time'))}${box2(a.open.late, ct('Telat', 'Late'))}${box2(a.open.avg || '–', ct('Rata-rata jam', 'Avg. time'))}</div>` : ''}
+      <div style="font-size:10.5px; color:var(--muted); margin-top:8px;">${ct('Batas buka: 08.00 kalau ada jadwal nail artist, selain itu 09.00. Minggu tidak wajib. Dihitung mulai 16 Desember 2026.', 'Open by 08:00 when a nail artist has a schedule, otherwise 09:00. Sunday is optional. Counted from 16 December 2026.')}</div></div>`; }
   { const { data: hist } = await sb.rpc('ngd_eval_history', { p_month: revMonthVal() }); const by = {}; (hist || []).forEach(h => (by[h.staff_id] = by[h.staff_id] || []).push(h));
     document.querySelectorAll('#evalPeople [data-evh]').forEach(x => x.remove());
     const day = t => new Date(t).toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { day:'numeric', month:'short', timeZone:'Asia/Jakarta' });
