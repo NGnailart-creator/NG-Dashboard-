@@ -4793,7 +4793,7 @@ function ciDraw(){
   card.innerHTML = `<div class="eyebrow">Check-in</div><div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${due}</div>${body}`;
 }
 document.addEventListener('click', async e => {
-  if (e.target.closest('[data-cigo]')) return ciChecklist();
+  if (e.target.closest('[data-cigo]')) return ciGo();
   if (e.target.closest('[data-ciclose]')) return ciCloseSheet();
   const apb = e.target.closest('[data-ciappeal]'); if (apb) return ciAppealSheet(apb.dataset.ciappeal);
   const md = e.target.closest('[data-cimode]'); if (md) { const sh = md.closest('#ciSheet'); sh.dataset.mode = md.dataset.cimode; sh.querySelectorAll('[data-cimode]').forEach(x => x.classList.toggle('active', x === md)); sh.querySelector('[data-ciself]').style.display = md.dataset.cimode === 'self' ? '' : 'none'; sh.querySelector('[data-ciother]').style.display = md.dataset.cimode === 'other' ? '' : 'none'; return; }
@@ -4821,10 +4821,118 @@ document.addEventListener('click', async e => {
     if (res.error) throw new Error(res.error.message);
     msg.style.color = 'var(--text)'; msg.textContent = kind === 'arrive' ? (res.data.status === 'on_time' ? '✅ ' + ct('Check-in tepat waktu. Semangat!', 'Checked in on time.') : '⏰ ' + ct('Check-in tercatat terlambat. Kamu bisa beri alasan di kartu Check-in.', 'Checked in late. You can give a reason on the Check-in card.')) : '✓ ' + ct('Tersimpan.', 'Saved.');
     setTimeout(() => { sh.remove(); loadNotifs(); }, 1400); ciLoad(); if (window.loadCiEval) loadCiEval();
-  } catch (err) { msg.textContent = err.message; }
+  } catch (err) { if (/PLAN_REQUIRED/.test(err.message)) { sd.disabled = false; sd.textContent = old; PL = null; return plGate(); } msg.textContent = err.message; }
   sd.disabled = false; sd.textContent = old;
 });
 if (CI_IS_ARTIST) { setTimeout(ciLoad, 1200); setInterval(ciLoad, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) ciLoad(); }); }
+
+// ----- Daily plan (junior artist): fill in the night before or the morning of; check-in needs today's plan -----
+const PL_IS_JUNIOR = currentUser.role === 'Junior artist';
+const PL_CATS = [['Belajar desain','Design study'],['Latihan teknik','Technique practice'],['Portfolio','Portfolio'],['Tugas studio','Studio tasks'],['Lainnya','Other']];
+const plDay = (off = 0) => { const t = new Date(Date.now() + off * 864e5); return t.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); };
+const plFmt = d => new Date(d + 'T12:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+let PL = null;
+async function plLoad(){
+  if (!PL_IS_JUNIOR) return;
+  const t = plDay(0), b = plDay(1);
+  const [a, c] = await Promise.all([sb.rpc('ngd_plan_get', { p_d: t }), sb.rpc('ngd_plan_get', { p_d: b })]);
+  if (a.error || c.error) return;
+  PL = { t, b, today: a.data, tomorrow: c.data }; plDraw();
+}
+function plDraw(){
+  const home = document.getElementById('page-home'); if (!home || !PL) return;
+  let card = document.getElementById('plCard');
+  if (!card) { const anchor = document.getElementById('ciCard'); if (anchor) anchor.insertAdjacentHTML('afterend', '<div class="card" id="plCard"></div>'); else home.insertAdjacentHTML('afterbegin', '<div class="card" id="plCard"></div>'); card = document.getElementById('plCard'); }
+  const T = PL.today, B = PL.tomorrow;
+  let h = `<div class="eyebrow">${ct('Rencana harian', 'Daily plan')}</div>`;
+  if (!T) h += `<div style="font-size:12.5px; margin-top:6px;">${ct('Rencana hari ini belum diisi. Isi dulu sebelum check-in.', "Today's plan is empty. Fill it in before you check in.")}</div>
+      <button class="btn-primary tap" data-plopen="t" style="width:100%; margin-top:10px; padding:11px;">${ct('Isi rencana hari ini', "Fill in today's plan")}</button>`;
+  else {
+    h += `<div style="font-size:12.5px; font-weight:600; margin-top:8px;">${ct('Hari ini', 'Today')} · ${esc(plFmt(PL.t))}</div>
+      <div data-pllist>${T.items.map((x, i) => `<label style="display:flex; gap:10px; align-items:flex-start; padding:8px 2px; border-top:1px solid var(--hairline); font-size:12.5px; cursor:pointer;"><input type="checkbox" data-pldone="${i}" ${x.done ? 'checked' : ''} style="width:20px; height:20px; accent-color:#111; flex:none;"><span><span style="font-size:10.5px; color:var(--muted);">${esc(x.cat)}</span><br>${esc(x.text)}</span></label>`).join('')}</div>
+      <textarea data-plresult maxlength="1000" placeholder="${ct('Catatan hasil hari ini (opsional)', "Notes on today's results (optional)")}" style="min-height:52px; margin-top:8px; font-size:16px;">${esc(T.result || '')}</textarea>
+      <div data-plmsg style="font-size:12px; color:#B0566A; margin-top:6px;"></div>
+      <button class="btn-primary tap" data-plfinish style="width:100%; margin-top:8px; padding:11px;">${T.done_at ? ct('Perbarui laporan hasil', 'Update the results report') : ct('Laporkan hasil ke owner', 'Report results to owner')}</button>
+      ${T.done_at ? `<div style="font-size:10.5px; color:var(--muted); margin-top:5px;">✓ ${ct('Dilaporkan', 'Reported')} ${ciHM(T.done_at)}</div>` : ''}
+      <button class="btn-ghost tap" data-plopen="t" style="width:100%; margin-top:8px; font-size:11.5px;">${ct('Ubah rencana hari ini', "Edit today's plan")}</button>`;
+  }
+  h += `<div style="border-top:1px solid var(--hairline); margin-top:12px; padding-top:10px; font-size:12.5px;">${ct('Besok', 'Tomorrow')} · ${esc(plFmt(PL.b))}: ${B ? '✓ ' + ct(`${B.items.length} rencana sudah diisi`, `${B.items.length} plans filled in`) : ct('belum diisi', 'not filled in yet')}</div>
+    <button class="${B ? 'btn-ghost' : 'btn-primary'} tap" data-plopen="b" style="width:100%; margin-top:8px; ${B ? 'font-size:11.5px;' : 'padding:11px;'}">${B ? ct('Ubah rencana besok', "Edit tomorrow's plan") : ct('Isi rencana besok', "Fill in tomorrow's plan")}</button>`;
+  card.innerHTML = h;
+}
+const plRow = (x = {}) => `<div data-plrow style="border-top:1px solid var(--hairline); padding:9px 0;">
+  <div class="row" style="gap:6px; align-items:center;"><select data-plcat style="flex:1; font-size:16px;">${PL_CATS.map(([i, e]) => `<option value="${i}" ${x.cat === i ? 'selected' : ''}>${ct(i, e)}</option>`).join('')}</select>
+  <button class="tap" data-pldel aria-label="${ct('Hapus', 'Remove')}" style="border:0; background:none; font-size:16px; color:var(--muted); width:36px; height:36px; cursor:pointer;">✕</button></div>
+  <input data-pltext maxlength="300" value="${esc(x.text || '')}" placeholder="${ct('Contoh: latihan chrome French, portfolio Christmas nails', 'E.g. chrome French practice, Christmas nails portfolio')}" style="width:100%; margin-top:6px; font-size:16px;"></div>`;
+function plForm(which, after){
+  const d = which === 'b' ? PL.b : PL.t, cur = which === 'b' ? PL.tomorrow : PL.today;
+  const sh = ciSheet(`<div class="eyebrow">${ct('Rencana harian', 'Daily plan')}</div><div class="title" style="font-size:18px; margin-top:4px;">${esc(plFmt(d))}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin:4px 0 6px;">${ct('Mau ngapain aja hari itu di waktu kosong? Owner langsung dapat notifikasi.', 'What will you work on in your free time that day? The owner gets a notification.')}</div>
+    <div data-plrows>${(cur ? cur.items : [{}]).map(plRow).join('')}</div>
+    <button class="btn-ghost tap" data-pladd style="width:100%; margin-top:6px; font-size:12px;">+ ${ct('Tambah rencana', 'Add a plan')}</button>
+    <div data-plmsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
+    <button class="btn-primary tap" data-plsave="${which}" style="width:100%; margin-top:10px; padding:12px;">${ct('Simpan & kirim ke owner', 'Save & send to owner')}</button>
+    <button class="btn-ghost tap" data-cix style="width:100%; margin-top:8px; padding:11px;">${ct('Kembali', 'Back')}</button>`);
+  sh.dataset.after = after || ''; return sh;
+}
+function plGate(){
+  ciSheet(`<div class="eyebrow">Check-in</div><div class="title" style="font-size:19px; margin-top:4px;">${ct('Isi rencana harian dulu ya', 'Fill in your daily plan first')}</div>
+    <div style="font-size:12px; color:var(--muted); margin-top:6px;">${ct('Check-in baru bisa setelah rencana hari ini diisi.', "You can check in once today's plan is filled in.")}</div>
+    <button class="btn-primary tap" data-plopen="t" data-plafter="checkin" style="width:100%; margin-top:16px; padding:12px;">${ct('Isi rencana sekarang', 'Fill in the plan now')}</button>
+    <button class="btn-ghost tap" data-cix style="width:100%; margin-top:8px; padding:11px;">${ct('Kembali', 'Back')}</button>`);
+}
+async function ciGo(){
+  if (!PL_IS_JUNIOR) return ciChecklist();
+  if (!PL || PL.t !== plDay(0)) await plLoad();
+  if (PL && !PL.today) return plGate();
+  ciChecklist();
+}
+document.addEventListener('click', async e => {
+  const op = e.target.closest('[data-plopen]');
+  if (op) { if (!PL) await plLoad(); if (PL) plForm(op.dataset.plopen, op.dataset.plafter); return; }
+  if (e.target.closest('[data-pladd]')) { const box = e.target.closest('#ciSheet').querySelector('[data-plrows]'); if (box.children.length >= 12) return; box.insertAdjacentHTML('beforeend', plRow()); box.lastElementChild.querySelector('[data-pltext]').focus(); return; }
+  const del = e.target.closest('[data-pldel]'); if (del) { const box = del.closest('[data-plrows]'); if (box.children.length > 1) del.closest('[data-plrow]').remove(); else del.closest('[data-plrow]').querySelector('[data-pltext]').value = ''; return; }
+  const sv = e.target.closest('[data-plsave]');
+  if (sv) {
+    const sh = sv.closest('#ciSheet'), msg = sh.querySelector('[data-plmsg]'), which = sv.dataset.plsave;
+    const prev = (which === 'b' ? PL.tomorrow : PL.today) || { items: [] };
+    const items = [...sh.querySelectorAll('[data-plrow]')].map(r => { const text = r.querySelector('[data-pltext]').value.trim(), cat = r.querySelector('[data-plcat]').value; const old = prev.items.find(x => x.text === text && x.cat === cat); return { cat, text, done: !!(old && old.done) }; }).filter(x => x.text);
+    msg.style.color = '#B0566A'; msg.textContent = '';
+    if (!items.length) { msg.textContent = ct('Tulis minimal satu rencana.', 'Write at least one plan.'); return; }
+    sv.disabled = true; const { error } = await sb.rpc('ngd_plan_save', { p_d: which === 'b' ? PL.b : PL.t, p_items: items }); sv.disabled = false;
+    if (error) { msg.textContent = error.message; return; }
+    msg.style.color = 'var(--text)'; msg.textContent = '✓ ' + ct('Tersimpan dan terkirim ke owner.', 'Saved and sent to the owner.');
+    await plLoad();
+    setTimeout(() => { sh.remove(); if (sh.dataset.after === 'checkin') ciGo(); }, 900); return;
+  }
+  const fin = e.target.closest('[data-plfinish]');
+  if (fin) {
+    const card = fin.closest('#plCard'), msg = card.querySelector('[data-plmsg]');
+    const items = PL.today.items.map((x, i) => ({ done: !!card.querySelector(`[data-pldone="${i}"]`)?.checked }));
+    fin.disabled = true; msg.style.color = '#B0566A'; msg.textContent = '';
+    const { error } = await sb.rpc('ngd_plan_finish', { p_d: PL.t, p_items: items, p_result: card.querySelector('[data-plresult]').value });
+    fin.disabled = false;
+    if (error) { msg.textContent = error.message; return; }
+    await plLoad(); const m2 = document.querySelector('#plCard [data-plmsg]'); if (m2) { m2.style.color = 'var(--text)'; m2.textContent = '✓ ' + ct('Hasil terkirim ke owner.', 'Results sent to the owner.'); }
+  }
+});
+if (PL_IS_JUNIOR) { setTimeout(plLoad, 1300); document.addEventListener('visibilitychange', () => { if (!document.hidden && PL && PL.t !== plDay(0)) plLoad(); }); }
+
+// ----- Owner: team daily plans on Home -----
+async function plTeamLoad(){
+  if (currentUser.role !== 'Owner') return;
+  const { data, error } = await sb.rpc('ngd_plan_team', { p_d: plDay(0) }); if (error) return;
+  const home = document.getElementById('page-home'); if (!home) return;
+  let card = document.getElementById('plTeamCard');
+  if (!data || !data.length) { card && card.remove(); return; }
+  if (!card) { const anchor = document.getElementById('rmCard') || document.getElementById('ciCard'); if (anchor) anchor.insertAdjacentHTML('afterend', '<div class="card" id="plTeamCard"></div>'); else home.insertAdjacentHTML('afterbegin', '<div class="card" id="plTeamCard"></div>'); card = document.getElementById('plTeamCard'); }
+  const today = plDay(0);
+  card.innerHTML = `<div class="eyebrow">${ct('Rencana harian tim', 'Team daily plans')}</div>` + data.map(p => `<div style="border-top:1px solid var(--hairline); margin-top:8px; padding-top:8px;">
+    <div style="font-size:12.5px; font-weight:600;">${esc(p.name)} · ${p.d === today ? ct('hari ini', 'today') : ct('besok', 'tomorrow')}${p.done_at ? ` <span class="tag">${ct('dilaporkan', 'reported')} ${ciHM(p.done_at)}</span>` : ''}</div>
+    ${p.items.map(x => `<div style="font-size:12px; margin-top:4px;">${p.done_at ? (x.done ? '✓ ' : '✗ ') : '• '}<span style="color:var(--muted);">${esc(x.cat)}</span> — ${esc(x.text)}</div>`).join('')}
+    ${p.result ? `<div style="font-size:11.5px; margin-top:5px; background:var(--tint); border-radius:10px; padding:7px 9px;">${esc(p.result)}</div>` : ''}</div>`).join('');
+}
+if (currentUser.role === 'Owner') { setTimeout(plTeamLoad, 1500); setInterval(plTeamLoad, 120000); }
 
 // ----- Falah (admin) + owner: client reminders -----
 let RM = null;
