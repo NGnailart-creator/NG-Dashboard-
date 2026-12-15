@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261214163317';
+(function(){ var B='20261215073402';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -198,6 +198,7 @@ const TABS = [
   {key:'treat', label:'Treatments', icon:'🧾'},
   {key:'chat', label:'Client chat', icon:'💌'},
   {key:'colors', label:'Colors', icon:'🎨'},
+  {key:'trends', label:'Trends', icon:'✦', roles:['Owner','Admin']},
   {key:'team', label:'Team', icon:'👥'},
   {key:'website', label:'Website', icon:'🌐', roles:['Owner','Admin']},
   {key:'messages', label:'Messages', icon:'💌', roles:['Owner']},
@@ -3238,10 +3239,13 @@ let POSTS = [], REPLIES = [];
 async function loadChat(){
   const [p, r] = await Promise.all([sb.from('ngd_posts').select('*').order('created_at',{ascending:false}).limit(100), sb.from('ngd_post_replies').select('*').order('created_at')]);
   POSTS = p.data || []; REPLIES = r.data || [];
+  const tids = [...new Set(POSTS.map(x => x.trend_id).filter(Boolean))], TRM = {};
+  if (tids.length){ const tr = await sb.from('ngd_trends').select('id,photo,caption').in('id', tids); (tr.data||[]).forEach(t => TRM[t.id] = t); }
   const cname = id => esc((clients.find(c => c.id === id) || {}).name || 'Client');
   document.getElementById('chatList').innerHTML = POSTS.map(x => `<div class="card">
     <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${cname(x.client_id)}</b><span class="tag">to ${esc(x.to_name)}</span></div>
     <div style="font-size:10px; color:var(--muted);">${new Date(x.created_at).toLocaleString('id-ID')}</div>
+    ${x.trend_id && TRM[x.trend_id] ? `<div class="row" style="gap:10px; margin-top:8px; align-items:center; background:var(--tint); border-radius:12px; padding:8px;"><img src="${esc(colorUrl(TRM[x.trend_id].photo))}" alt="" style="width:64px; height:80px; object-fit:cover; border-radius:8px;"><div style="font-size:11px; color:var(--muted);">✦ From Trends<br><b style="color:var(--text); font-weight:600;">${esc(TRM[x.trend_id].caption || 'Trend pick')}</b></div></div>` : ''}
     <div style="font-size:13px; margin-top:6px; white-space:pre-wrap;">${esc(x.body)}</div>
     <span class="tap" data-likepost="${x.id}" style="cursor:pointer; font-size:13px; color:${x.liked_by ? '#B0566A' : 'var(--muted)'};">${x.liked_by ? '♥ ' + esc(x.liked_by) : '♡ Like'}</span>
     ${x.allow_public ? (isOwner ? `<span class="tap" data-feature="${x.id}" data-on="${x.featured ? 0 : 1}" style="cursor:pointer; font-size:11px; margin-left:12px; color:${x.featured ? '#B0566A' : 'var(--muted)'};">${x.featured ? '★ On Love Notes wall — tap to remove' : '☆ Show on Love Notes wall'}${x.public_anonymous ? ' (as Anonymous)' : ''}</span>` : `<span style="font-size:10.5px; color:var(--muted); margin-left:12px;">${x.featured ? '★ on Love Notes wall' : 'client allows Love Notes'}</span>`) : ''}
@@ -3268,6 +3272,84 @@ document.addEventListener('click', async e => {
   }
 });
 document.getElementById('topnav').addEventListener('click', e => { const b = e.target.closest('.navbtn'); if (b && b.dataset.key === 'chat') loadChat(); });
+
+
+// ---------- TRENDS (posts for the client website: photo, short caption, recommendation) ----------
+const TREND_RECS = [['builder','Builder'],['overlay','Overlay'],['extension','Extension'],['detail','Detail nails']];
+let TRENDS = [], TR_FILE = null, TR_REC = new Set(), TR_ART = new Set();
+pages.insertAdjacentHTML('beforeend', `
+<div class="pagesec section-hidden" id="page-trends">
+  <div class="card">
+    <div class="eyebrow">Client website · Trends</div>
+    <div class="title">New trend post</div>
+    <div style="font-size:11px; color:var(--muted); margin-top:4px;">Like an Instagram post: one photo, a short caption, and what you recommend. Clients can save it ♡ and send “I want this look” to the nail artist’s Client chat.</div>
+    <label id="trPick" class="tap" style="display:flex; align-items:center; justify-content:center; margin-top:12px; aspect-ratio:4/5; max-height:320px; border:1.5px dashed var(--hairline); border-radius:14px; cursor:pointer; overflow:hidden; background:var(--surface); color:var(--muted); font-size:12px;">
+      <input id="trFile" type="file" accept="image/*" style="display:none;"><span id="trPickTxt">+ Choose photo</span><img id="trPrev" alt="" style="display:none; width:100%; height:100%; object-fit:cover;"></label>
+    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Caption (short)</label>
+    <textarea id="trCap" maxlength="160" rows="2" placeholder="e.g. Glazed chrome on short almond — clean and shiny ✦"></textarea>
+    <div style="font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Recommendation</div>
+    <div class="row" id="trRecs" style="gap:6px; flex-wrap:wrap;">${TREND_RECS.map(([k,l]) => `<button class="pill tap" data-trrec="${k}">${l}</button>`).join('')}</div>
+    <div style="font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Who can do it</div>
+    <div class="row" id="trArts" style="gap:6px; flex-wrap:wrap;"></div>
+    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Photo credit (optional, e.g. @artist)</label>
+    <input id="trCredit" maxlength="40" placeholder="@" />
+    <button class="btn-primary tap" id="trPost" style="width:100%; margin-top:14px; padding:12px;">Post to Trends</button>
+  </div>
+  <div id="trList"></div>
+</div>`);
+const trArtists = () => people.filter(x => x.role !== 'Admin');
+function drawTrForm(){
+  document.querySelectorAll('[data-trrec]').forEach(b => b.classList.toggle('active', TR_REC.has(b.dataset.trrec)));
+  document.getElementById('trArts').innerHTML = trArtists().map(a => `<button class="pill tap${TR_ART.has(a.id) ? ' active' : ''}" data-trart="${a.id}">${esc(a.name)}</button>`).join('');
+}
+async function loadTrends(){
+  drawTrForm();
+  const { data, error } = await sb.rpc('ngd_team_trends'); const el = document.getElementById('trList');
+  if (error){ el.innerHTML = `<div class="card" style="font-size:12px; color:var(--muted);">${esc(error.message)}</div>`; return; }
+  TRENDS = Array.isArray(data) ? data : [];
+  const recL = k => (TREND_RECS.find(r => r[0] === k) || [k,k])[1];
+  el.innerHTML = TRENDS.length ? TRENDS.map(t => `<div class="card" style="${t.live ? '' : 'opacity:.6;'}">
+    <div class="row" style="gap:12px; align-items:flex-start;">
+      <img src="${esc(colorUrl(t.photo))}" alt="" style="width:96px; aspect-ratio:4/5; object-fit:cover; border-radius:10px; flex:none;">
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:12.5px; white-space:pre-wrap;">${esc(t.caption || '')}</div>
+        ${(t.recs||[]).length ? `<div style="font-size:10.5px; color:var(--muted); margin-top:4px;">Recommended: ${t.recs.map(recL).join(' · ')}</div>` : ''}
+        ${(t.artists||[]).length ? `<div style="font-size:10.5px; color:var(--muted); margin-top:2px;">By: ${t.artists.map(id => esc((people.find(x => x.id === id)||{}).name || '')).join(', ')}</div>` : ''}
+        <div style="font-size:11px; margin-top:6px;">♡ ${t.saves} saved · ✦ ${t.wants} “I want this look”</div>
+        <div style="font-size:10px; color:var(--muted); margin-top:2px;">${t.live ? 'Live' : 'Hidden'} · posted ${new Date(t.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}</div>
+      </div></div>
+    <div class="row" style="gap:6px; margin-top:10px;"><button class="btn-ghost tap" data-trlive="${t.id}" data-on="${t.live ? 0 : 1}" style="flex:1; font-size:11px; padding:7px;">${t.live ? 'Hide' : 'Show again'}</button><button class="btn-ghost tap" data-trdel="${t.id}" style="flex:1; font-size:11px; padding:7px; color:#B0566A;">Delete</button></div>
+  </div>`).join('') : '<div class="card" style="font-size:12px; color:var(--muted);">No trend posts yet. Your first post shows up on the client website right away.</div>';
+}
+document.getElementById('trFile').onchange = e => { const f = e.target.files[0]; if (!f) return; TR_FILE = f; const im = document.getElementById('trPrev'); im.src = URL.createObjectURL(f); im.style.display = 'block'; document.getElementById('trPickTxt').style.display = 'none'; };
+document.addEventListener('click', async e => {
+  const r = e.target.closest('[data-trrec]'); if (r){ const k = r.dataset.trrec; TR_REC.has(k) ? TR_REC.delete(k) : TR_REC.add(k); drawTrForm(); return; }
+  const a = e.target.closest('[data-trart]'); if (a){ const k = a.dataset.trart; TR_ART.has(k) ? TR_ART.delete(k) : TR_ART.add(k); drawTrForm(); return; }
+  if (e.target.closest('#trPost')){
+    const btn = document.getElementById('trPost'), cap = document.getElementById('trCap').value.trim();
+    if (!TR_FILE) return alert('Choose a photo first.');
+    if (!cap) return alert('Write a short caption.');
+    btn.disabled = true; btn.textContent = 'Posting…';
+    try {
+      const b = await resizeImage(TR_FILE, 1440, 0.8), path = `trends/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${extFor(b)}`;
+      const up = await sb.storage.from(COLOR_BUCKET).upload(path, b, { contentType: b.type }); if (up.error) throw up.error;
+      const credit = document.getElementById('trCredit').value.trim();
+      const ins = await sb.from('ngd_trends').insert({ photo: path, caption: cap, recs: [...TR_REC], artists: [...TR_ART], credit: credit ? (credit[0] === '@' ? credit : '@' + credit) : null, created_by: currentUser.id });
+      if (ins.error){ await sb.storage.from(COLOR_BUCKET).remove([path]); throw ins.error; }
+      TR_FILE = null; TR_REC.clear(); TR_ART.clear(); document.getElementById('trCap').value = ''; document.getElementById('trCredit').value = '';
+      const im = document.getElementById('trPrev'); im.style.display = 'none'; im.removeAttribute('src'); document.getElementById('trPickTxt').style.display = '';
+      alert('Posted ✦ It is live on the client website.'); loadTrends();
+    } catch (err){ alert(err.message || String(err)); }
+    btn.disabled = false; btn.textContent = 'Post to Trends'; return;
+  }
+  const lv = e.target.closest('[data-trlive]'); if (lv){
+    const { error } = await sb.from('ngd_trends').update({ live: lv.dataset.on === '1' }).eq('id', lv.dataset.trlive); if (error) return alert(error.message); loadTrends(); return; }
+  const dl = e.target.closest('[data-trdel]'); if (dl){
+    const t = TRENDS.find(x => x.id === dl.dataset.trdel); if (!t || !confirm('Delete this trend post? Clients who saved it will no longer see it.')) return;
+    const { error } = await sb.from('ngd_trends').delete().eq('id', t.id); if (error) return alert(error.message);
+    await sb.storage.from(COLOR_BUCKET).remove([t.photo]); loadTrends(); }
+});
+document.getElementById('topnav').addEventListener('click', e => { const b = e.target.closest('.navbtn'); if (b && b.dataset.key === 'trends') loadTrends(); });
 
 
 // ---------- TODAY'S SET (photos → client receipt card, kept 7 days) ----------
@@ -4073,9 +4155,10 @@ document.getElementById('bellBtn').onclick = async () => {
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc(x.title)}</div>
       ${x.body ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
+    ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
   document.body.appendChild(ov);
-  ov.addEventListener('click', ev => { if (ev.target === ov || ev.target.closest('[data-close]')) ov.remove(); if (ev.target.closest('[data-gobook]')){ ov.remove(); showPage('calendar'); } });
+  ov.addEventListener('click', ev => { if (ev.target === ov || ev.target.closest('[data-close]')) ov.remove(); if (ev.target.closest('[data-gobook]')){ ov.remove(); showPage('calendar'); } if (ev.target.closest('[data-gochat]')){ ov.remove(); showPage('chat'); loadChat(); } });
   const unread = NOTIFS.filter(x => !x.read_at).map(x => x.id);
   if (unread.length){ await sb.from('ngd_notifications').update({ read_at: new Date().toISOString() }).in('id', unread); loadNotifs(); }
 };
