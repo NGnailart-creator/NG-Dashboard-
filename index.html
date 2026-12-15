@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261215075042';
+(function(){ var B='20261215205500';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4818,7 +4818,7 @@ window.loadCiEval = async function(){
   const stx = i => i.status === 'on_time' ? '✅ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'approved' ? '☑️ ' + ct('Banding diterima · tidak telat', 'Appeal approved · on time') : i.status === 'late' ? '⏰ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'pending' ? '⏳ ' + ct(`batas ${i.due}`, `due ${i.due}`) : '😢 ' + ct(`Tidak check-in (batas ${i.due})`, `No check-in (due ${i.due})`);
   const box2 = (n, l) => `<div class="stat"><div class="num">${n}</div><div class="label">${l}</div></div>`;
   let html = `<details class="card ciRules" style="margin-top:6px;"><summary style="font-size:12px; font-weight:600; cursor:pointer;">ℹ️ ${ct('Aturan check-in & standby', 'Check-in & standby rules')}</summary>
-    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Pagi: standby 15 menit sebelum klien. Siang/sore: 30 menit sebelum. Training: tepat jam mulai. Check-in dibuka 1 jam sebelum, ditutup 5 menit sebelum klien. Closing paling lambat 19:00.', 'Morning: standby 15 min before the client. Afternoon/evening: 30 min before. Training: by the start time. Check-in opens 1 h before and closes 5 min before the client. Closing by 19:00.')}</div></details>`;
+    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Pagi (mulai sebelum jam 11): standby 15 menit sebelum jadwal. Siang/sore (jam 11 ke atas): 30 menit sebelum. Berlaku juga untuk hari model dan training. Check-in dibuka 1 jam sebelum, ditutup 5 menit sebelum jadwal. Closing paling lambat 19:00.', 'Morning (starts before 11:00): standby 15 min before the schedule. Midday onwards (11:00 and later): 30 min before. Model and training days too. Check-in opens 1 h before and closes 5 min before the schedule. Closing by 19:00.')}</div></details>`;
   html += (data.people || []).map(p => {
     const counted = p.on_time + p.approved + p.late + p.missed, pct = counted ? Math.round((p.on_time + p.approved) / counted * 100) : null;
     const appeals = (p.items || []).filter(i => i.appeal);
@@ -4851,7 +4851,7 @@ window.loadCiEval = async function(){
       <button class="btn-primary tap" data-cistudio style="width:100%; margin-top:8px; font-size:12px;">📍 ${ct('Aku di studio · simpan lokasi ini', "I'm in the studio · save this location")}</button>
       <div data-cistudiomsg style="font-size:11.5px; margin-top:6px;"></div>
       <div class="title" style="font-size:15px; margin-top:14px;">${ct('Hari training', 'Training days')}</div>
-      <div style="font-size:11px; color:var(--muted); margin-top:2px;">${ct('Di hari training, check-in harus sebelum jam mulai (tidak perlu lebih awal).', 'On training days, check in by the start time (no need to be early).')}</div>
+      <div style="font-size:11px; color:var(--muted); margin-top:2px;">${ct('Di hari training, aturannya sama: 15 menit sebelum jam mulai kalau pagi, 30 menit sebelum kalau mulai jam 11 ke atas.', 'Training days follow the same rule: 15 min before a morning start, 30 min before a start at 11:00 or later.')}</div>
       ${arts.map(trRow).join('')}</div>`;
   }
   box.innerHTML = html;
