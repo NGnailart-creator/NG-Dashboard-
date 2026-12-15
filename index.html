@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261215210500';
+(function(){ var B='20261215213000';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4158,7 +4158,21 @@ let NP_SHOWN = new Set();
 function npAuto(){
   if (document.getElementById('npPop') || document.getElementById('ciSheet')) return;
   const tf = document.getElementById('treatForm'); if (tf && tf.children.length) return;
-  const x = NOTIFS.find(n => !n.read_at && n.data && n.data.popup && !NP_SHOWN.has(n.id)); if (x) npShow(x);
+  const open = n => n.data && n.data.popup && !NP_SHOWN.has(n.id) && (n.data.form ? !n.data.answer : !n.read_at);
+  const x = NOTIFS.find(n => open(n) && n.kind === 'late_warning') || NOTIFS.find(open); if (x) npShow(x);
+}
+const NP_FU = { done:['Sudah','Done'], partly:['Sebagian','Partly'], not_yet:['Belum','Not yet'] };
+const npT = (id, en) => currentLang === 'id' ? id : en;
+function npForm(d){
+  const f = d.form, a = d.answer; if (!f) return '';
+  const lab = t => `<div style="font-size:12.5px; font-weight:600; margin:14px 0 5px; line-height:1.45;">${t}</div>`;
+  const quote = (l, t) => `<div style="font-size:12.5px; line-height:1.5; margin-top:4px;"><span style="color:var(--muted);">${l}:</span> ${esc(t || '–')}</div>`;
+  let h = `<div style="border-top:1px solid var(--hairline); margin-top:2px; padding-top:2px;">`;
+  if (f.prev) h += lab(npT('Solusi kamu di evaluasi lalu', 'Your solution from last time')) + `<div style="background:var(--tint); border-radius:12px; padding:9px 12px;">${quote(npT('Alasan', 'Reason'), f.prev.reason)}${quote(npT('Solusi', 'Solution'), f.prev.solution)}</div>` + lab(npT('Sudah dikerjakan?', 'Did you do it?')) +
+    (a ? `<div style="font-size:12.5px;">${esc(npT(...(NP_FU[a.followup] || ['–','–'])))}</div>` : `<div style="display:flex; gap:6px;">${Object.entries(NP_FU).map(([k, v]) => `<button class="pill tap" data-npfu="${k}" style="flex:1; padding:9px 4px;">${npT(...v)}</button>`).join('')}</div>`);
+  if (f.need) h += a ? lab(npT('Catatan kamu', 'Your notes')) + quote(npT('Alasan', 'Reason'), a.reason) + quote(npT('Solusi', 'Solution'), a.solution)
+    : lab(esc(f.q)) + `<textarea data-npreason maxlength="800" placeholder="${npT('Tulis alasannya', 'Write the reason')}" style="min-height:58px; font-size:16px;"></textarea>` + lab(npT('Apa solusi saya supaya tidak terulang?', 'What will I do so it does not happen again?')) + `<textarea data-npsol maxlength="800" placeholder="${npT('Tulis solusinya', 'Write the solution')}" style="min-height:58px; font-size:16px;"></textarea>`;
+  return h + `<div data-npmsg role="alert" style="font-size:12px; color:#B0566A; margin:8px 0; min-height:4px;"></div></div>`;
 }
 function npShow(x){
   const d = x.data || {}; NP_SHOWN.add(x.id); document.getElementById('npPop')?.remove();
@@ -4171,15 +4185,26 @@ function npShow(x){
     <div style="font-family:'Abhaya Libre',Montserrat,serif; font-weight:500; font-size:27px; line-height:1.15; margin:6px 0 16px;">${esc(d.heading || x.title)}</div>
     ${d.intro ? `<div style="font-size:13px; line-height:1.6; margin-bottom:14px;">${esc(d.intro)}</div>` : ''}${rows}
     ${d.focus ? `<div style="background:#FFF7EF; border-radius:14px; padding:13px 14px; font-size:12.5px; line-height:1.55; margin:4px 0 16px;">${d.focus_title ? `<div style="font-weight:600; margin-bottom:3px;">${esc(d.focus_title)}</div>` : ''}${esc(d.focus)}</div>` : ''}
-    ${d.button ? `<button class="btn-primary tap" data-npgo="${esc(d.go || 'home')}" style="width:100%; padding:13px; border-radius:12px;">${esc(d.button)}</button>` : ''}
-    <button class="tap" data-npx style="display:block; width:100%; border:0; background:none; padding:12px 0 6px; font:500 13px Montserrat,sans-serif; color:#111; cursor:pointer;">${currentLang === 'id' ? 'Tutup' : 'Close'}</button>
+    ${npForm(d)}${d.form && !d.answer ? `<button class="btn-primary tap" data-npsave style="width:100%; padding:13px; border-radius:12px;">${npT('Simpan catatan', 'Save notes')}</button>` : ''}
+    ${d.button && !(d.form && !d.answer) ? `<button class="btn-primary tap" data-npgo="${esc(d.go || 'home')}" style="width:100%; padding:13px; border-radius:12px;">${esc(d.button)}</button>` : ''}
+    <button class="tap" data-npx style="display:block; width:100%; border:0; background:none; padding:12px 0 6px; font:500 13px Montserrat,sans-serif; color:#111; cursor:pointer;">${d.form && !d.answer ? npT('Isi nanti', 'Fill in later') : npT('Tutup', 'Close')}</button>
     <div style="text-align:center; font-size:11px; color:var(--muted); margin-top:4px;">${currentLang === 'id' ? 'Bisa dibuka lagi dari 🔔 Notifications.' : 'You can open this again from 🔔 Notifications.'}</div></div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', async e => {
+    const fu = e.target.closest('[data-npfu]'); if (fu) { ov.dataset.fu = fu.dataset.npfu; ov.querySelectorAll('[data-npfu]').forEach(b => b.classList.toggle('active', b === fu)); return; }
+    const sv = e.target.closest('[data-npsave]');
+    if (sv) {
+      const m = ov.querySelector('[data-npmsg]'), rs = (ov.querySelector('[data-npreason]')?.value || '').trim(), so = (ov.querySelector('[data-npsol]')?.value || '').trim(); m.textContent = '';
+      if (d.form.prev && !ov.dataset.fu) { m.textContent = npT('Pilih dulu: solusi yang lalu sudah dikerjakan atau belum.', 'Choose first: did you do last time\'s solution?'); return; }
+      if (d.form.need && (rs.length < 5 || so.length < 5)) { m.textContent = npT('Isi alasan dan solusinya dulu.', 'Fill in the reason and the solution first.'); return; }
+      sv.disabled = true; const { error } = await sb.rpc('ngd_eval_submit', { p_notif: x.id, p_reason: rs || null, p_solution: so || null, p_followup: ov.dataset.fu || null, p_followup_note: null });
+      if (error) { sv.disabled = false; m.textContent = error.message; return; }
+      x.data = { ...d, answer: { reason: rs, solution: so, followup: ov.dataset.fu } }; x.read_at = new Date().toISOString(); npShow(x); loadNotifs(); return;
+    }
     const go = e.target.closest('[data-npgo]'); if (!go && !e.target.closest('[data-npx]')) return;
     ov.remove();
-    if (go) { const k = go.dataset.npgo; if (k === 'reminders') { showPage('home'); setTimeout(() => document.getElementById('rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
-    if (!x.read_at) { x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); }
+    if (go) { const k = go.dataset.npgo; if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
+    if (!x.read_at && !(d.form && !d.answer)) { x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); }
   });
 }
 document.getElementById('bellBtn').onclick = async () => {
@@ -4189,7 +4214,7 @@ document.getElementById('bellBtn').onclick = async () => {
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
     ${NOTIFS.length ? NOTIFS.map(x => `<div style="border-top:1px solid var(--hairline); padding:9px 0; ${x.read_at ? 'opacity:.6;' : ''}">
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc(x.title)}</div>
-      ${x.body ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${currentLang === 'id' ? 'Buka lagi' : 'Open again'}</button>` : ''}
+      ${x.body ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
@@ -4744,7 +4769,7 @@ function ciCloseSheet(){
 function ciAppealSheet(d){
   ciSheet(`<div class="eyebrow">${ct('Ajukan banding', 'Appeal')}</div><div class="title" style="font-size:18px; margin-top:4px;">${ct('Apa yang terjadi?', 'What happened?')}</div>
     <div class="row" style="gap:6px; margin-top:12px;"><button class="pill tap" data-cikind="arrived_earlier" style="flex:1; font-size:11.5px;">${ct('Sudah sampai, telat check-in', 'I was here, checked in late')}</button><button class="pill tap" data-cikind="late" style="flex:1; font-size:11.5px;">${ct('Aku memang telat', 'I was late')}</button></div>
-    <div data-ciarr style="display:none; margin-top:10px;"><div style="font-size:11.5px; color:var(--muted);">${ct('Jam berapa kamu sampai?', 'What time did you arrive?')}</div><input type="time" data-citime style="margin-top:4px;"></div>
+    <div data-ciarr style="margin-top:10px;"><div style="font-size:11.5px; color:var(--muted);">${ct('Jam berapa kamu sampai?', 'What time did you arrive?')}</div><input type="time" data-citime style="margin-top:4px;"></div>
     <textarea data-cireason placeholder="${ct('Jelaskan singkat…', 'A short explanation…')}" style="min-height:64px; margin-top:10px; font-size:12.5px;"></textarea>
     <div data-cimsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
     <button class="btn-primary tap" data-cisend="appeal" data-cid="${d}" style="width:100%; margin-top:10px; padding:12px;">${ct('Kirim ke owner', 'Send to owner')}</button>`);
@@ -4773,7 +4798,7 @@ document.addEventListener('click', async e => {
   const apb = e.target.closest('[data-ciappeal]'); if (apb) return ciAppealSheet(apb.dataset.ciappeal);
   const md = e.target.closest('[data-cimode]'); if (md) { const sh = md.closest('#ciSheet'); sh.dataset.mode = md.dataset.cimode; sh.querySelectorAll('[data-cimode]').forEach(x => x.classList.toggle('active', x === md)); sh.querySelector('[data-ciself]').style.display = md.dataset.cimode === 'self' ? '' : 'none'; sh.querySelector('[data-ciother]').style.display = md.dataset.cimode === 'other' ? '' : 'none'; return; }
   const cl = e.target.closest('[data-cicloser]'); if (cl) { const sh = cl.closest('#ciSheet'); sh.dataset.closer = cl.dataset.cicloser; sh.querySelectorAll('[data-cicloser]').forEach(x => x.classList.toggle('active', x === cl)); return; }
-  const kd = e.target.closest('[data-cikind]'); if (kd) { const sh = kd.closest('#ciSheet'); sh.dataset.kind = kd.dataset.cikind; sh.querySelectorAll('[data-cikind]').forEach(x => x.classList.toggle('active', x === kd)); sh.querySelector('[data-ciarr]').style.display = kd.dataset.cikind === 'arrived_earlier' ? '' : 'none'; return; }
+  const kd = e.target.closest('[data-cikind]'); if (kd) { const sh = kd.closest('#ciSheet'); sh.dataset.kind = kd.dataset.cikind; sh.querySelectorAll('[data-cikind]').forEach(x => x.classList.toggle('active', x === kd)); return; }
   const sd = e.target.closest('[data-cisend]'); if (!sd) return;
   const sh = sd.closest('#ciSheet'), msg = sh.querySelector('[data-cimsg]'), items = [...sh.querySelectorAll('[data-ciitem]:checked')].map(x => x.dataset.ciitem);
   msg.style.color = '#B0566A'; msg.textContent = '';
@@ -4795,7 +4820,7 @@ document.addEventListener('click', async e => {
     }
     if (res.error) throw new Error(res.error.message);
     msg.style.color = 'var(--text)'; msg.textContent = kind === 'arrive' ? (res.data.status === 'on_time' ? '✅ ' + ct('Check-in tepat waktu. Semangat!', 'Checked in on time.') : '⏰ ' + ct('Check-in tercatat terlambat. Kamu bisa beri alasan di kartu Check-in.', 'Checked in late. You can give a reason on the Check-in card.')) : '✓ ' + ct('Tersimpan.', 'Saved.');
-    setTimeout(() => { sh.remove(); }, 1400); ciLoad(); if (window.loadCiEval) loadCiEval();
+    setTimeout(() => { sh.remove(); loadNotifs(); }, 1400); ciLoad(); if (window.loadCiEval) loadCiEval();
   } catch (err) { msg.textContent = err.message; }
   sd.disabled = false; sd.textContent = old;
 });
@@ -4835,6 +4860,7 @@ document.addEventListener('click', async e => {
   rmLoad();
 });
 if (['Admin','Owner'].includes(currentUser.role)) { setTimeout(rmLoad, 1400); setInterval(rmLoad, 60000); }
+if (currentUser.role === 'Admin') { const ping = () => { if (!document.hidden) sb.rpc('ngd_open_ping').then(() => {}); }; ping(); document.addEventListener('visibilitychange', ping); }
 
 // ----- Evaluasi: check-in section + owner settings & appeals -----
 window.loadCiEval = async function(){
@@ -4867,7 +4893,20 @@ window.loadCiEval = async function(){
     const adm = people.find(x => x.role === 'Admin');
     html += `<div class="card" data-cip="${adm ? adm.id : 'admin'}"><div class="eyebrow">${ct('Reminder klien', 'Client reminders')}</div>
       <div class="row" style="gap:6px; margin-top:10px;">${box2(`${a.h1_on_time}/${a.h1_total}`, ct('Reminder H-1 tepat waktu', 'Day-before on time'))}${box2(a.h1_late, ct('H-1 telat', 'Day-before late'))}${box2(a.h1_missed, ct('H-1 terlewat', 'Day-before missed'))}</div>
-      <div class="row" style="gap:6px; margin-top:6px;">${box2(`${a.ll_on_time}/${a.ll_total}`, ct('Batas telat tepat waktu', 'Late-limit on time'))}${box2(a.ll_late, ct('Telat', 'Late'))}${box2(a.ll_missed, ct('Terlewat', 'Missed'))}</div></div>`; }
+      <div class="row" style="gap:6px; margin-top:6px;">${box2(`${a.ll_on_time}/${a.ll_total}`, ct('Batas telat tepat waktu', 'Late-limit on time'))}${box2(a.ll_late, ct('Telat', 'Late'))}${box2(a.ll_missed, ct('Terlewat', 'Missed'))}</div>
+      ${a.open ? `<div class="eyebrow" style="margin-top:14px;">${ct('Buka dashboard sebelum 08.00', 'Opened by 08:00')}</div><div class="row" style="gap:6px; margin-top:8px;">${box2(`${a.open.on_time}/${a.open.total}`, ct('Tepat waktu', 'On time'))}${box2(a.open.late, ct('Telat', 'Late'))}${box2(a.open.avg || '–', ct('Rata-rata jam', 'Avg. time'))}</div>` : ''}
+      <div style="font-size:10.5px; color:var(--muted); margin-top:8px;">${ct('Dihitung mulai 16 Desember 2026.', 'Counted from 16 December 2026.')}</div></div>`; }
+  { const { data: hist } = await sb.rpc('ngd_eval_history', { p_month: revMonthVal() }); const by = {}; (hist || []).forEach(h => (by[h.staff_id] = by[h.staff_id] || []).push(h));
+    document.querySelectorAll('#evalPeople [data-evh]').forEach(x => x.remove());
+    const day = t => new Date(t).toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { day:'numeric', month:'short', timeZone:'Asia/Jakarta' });
+    Object.entries(by).forEach(([sid, L]) => { html += `<div class="card" data-cip="${sid}" data-evh="1"><div class="eyebrow">${ct('Evaluasi terkirim', 'Sent evaluations')}</div>${L.map(h => {
+      const d = h.data || {}, a = d.answer, st = d.form ? (a ? ct('Sudah diisi', 'Answered') : ct('Belum diisi', 'Not answered')) : (h.read_at ? ct('Sudah dibaca', 'Read') : ct('Belum dibaca', 'Unread'));
+      const ok = d.form ? !!a : !!h.read_at, ln = (l, t) => t ? `<div style="font-size:12px; line-height:1.5; margin-top:5px;"><span style="color:var(--muted);">${l}:</span> ${esc(t)}</div>` : '';
+      return `<details style="border-top:1px solid var(--hairline); padding:10px 0; margin-top:8px;"><summary style="cursor:pointer; font-size:12.5px; line-height:1.5;"><b style="font-weight:600;">${esc(h.title)}</b><br><span style="font-size:11px; color:var(--muted);">${ct('Dikirim', 'Sent')} ${day(h.sent_at)} · </span><span style="font-size:11px; color:${ok ? 'var(--muted)' : '#B0566A'};">${st}</span></summary>
+        ${(d.rows || []).map(r => `<div style="font-size:12px; line-height:1.5; margin-top:6px;">${esc(r.label)}${r.n != null ? `: <b>${esc(String(r.n))}/${esc(String(r.total))}</b>` : ''}<div style="font-size:11px; color:var(--muted);">${esc(r.sub || '')}</div></div>`).join('') || `<div style="font-size:12px; line-height:1.5; margin-top:6px; white-space:pre-line;">${esc(h.body || '')}</div>`}
+        ${d.intro ? `<div style="font-size:12px; line-height:1.5; margin-top:6px;">${esc(d.intro)}</div>` : ''}${d.focus ? `<div style="font-size:11.5px; line-height:1.5; margin-top:6px;">${esc(d.focus)}</div>` : ''}
+        ${a ? ln(ct('Alasan', 'Reason'), a.reason) + ln(ct('Solusi', 'Solution'), a.solution) : ''}${h.followup ? ln(ct('Solusi dikerjakan', 'Solution done'), ct(...NP_FU[h.followup])) : ''}</details>`; }).join('')}</div>`; });
+  }
   if (isOwner) {
     const { data: cfg } = await sb.rpc('ngd_checkin_cfg_get');
     const arts = (typeof people !== 'undefined' && Array.isArray(people) ? people : []).filter(s => ['Senior artist','Junior artist'].includes(s.role));
@@ -4899,6 +4938,7 @@ window.evalGroup = function(){
   R.forEach(p => add(p.artist_id, p.name, (people.find(x => x.id === p.artist_id) || {}).role || ''));
   C.forEach(p => add(p.staff_id, p.name, (people.find(x => x.id === p.staff_id) || {}).role || ''));
   if (A && adm) add(adm.id, adm.name, 'Admin');
+  document.querySelectorAll('[data-evh]').forEach(el => { const q = people.find(x => x.id === el.dataset.cip); if (q) add(q.id, q.name, q.role || ''); });
   ppl.sort((a, b) => (a.role === 'Admin') - (b.role === 'Admin') || a.name.localeCompare(b.name));
   const keep = {}; ppl.forEach(p => { keep[p.id] = [...document.querySelectorAll(`[data-rev="${p.id}"], [data-cip="${p.id}"]`)]; });
   document.querySelectorAll('[data-rev], [data-cip]').forEach(el => { if (!ppl.some(p => keep[p.id].includes(el))) el.remove(); });
