@@ -5123,25 +5123,38 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
 
   function renderFilters(){
     const t = today();
-    const counts = { pending: REQ.filter(r => r.status === 'pending').length, upcoming: REQ.filter(r => r.status === 'approved' && r.slot_date >= t).length };
-    const F = [['pending', 'Waiting (' + counts.pending + ')'], ['upcoming', 'Confirmed (' + counts.upcoming + ')'], ['past', 'History']];
+    const counts = { standby: REQ.filter(r => r.status === 'pending' && r.kind === 'standby').length, pending: REQ.filter(r => r.status === 'pending' && r.kind !== 'standby').length, upcoming: REQ.filter(r => r.status === 'approved' && r.slot_date >= t).length };
+    const F = [['pending', 'Waiting (' + counts.pending + ')'], ['standby', 'Standby (' + counts.standby + ')'], ['upcoming', 'Confirmed (' + counts.upcoming + ')'], ['past', 'History']];
     document.getElementById('modFilters').innerHTML = F.map(([k, l]) => `<button class="pill tap ${FILTER === k ? 'active' : ''}" data-modf="${k}">${l}</button>`).join('');
     const lbl = document.getElementById('modNavLbl'); if (lbl) lbl.textContent = counts.pending ? 'Models (' + counts.pending + ')' : 'Models';
   }
   document.addEventListener('click', e => { const f = e.target.closest('[data-modf]'); if (!f) return; FILTER = f.dataset.modf; renderFilters(); renderList(); });
 
+  const AVN = { mon08:'Mon 08.00', mon10:'Mon 10.00', tue11:'Tue 11.00', wed08:'Wed 08.00', wed10:'Wed 10.00', thu08:'Thu 08.00', thu10:'Thu 10.00' };
+  const AVL = a => ['mon08','mon10','tue11','wed08','wed10','thu08','thu10'].filter(k => a.includes(k)).map(k => AVN[k]).join(', ');
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-modassign]'); if (!b) return;
+    const id = b.dataset.modassign, r = REQ.find(x => x.id === id); const d = document.querySelector(`[data-asd="${id}"]`).value, tm = document.querySelector(`[data-ast="${id}"]`).value;
+    if (!d) return alert('Choose a date first.');
+    if (!confirm('Give ' + r.name + ' ' + fmtD(d) + ' at ' + tm.replace(':', '.') + ' and confirm?\nShe goes on Fida\'s schedule and the date closes on the form. Remember to tell her on WhatsApp / Instagram / Threads.')) return;
+    const { error } = await sb.rpc('ngd_model_assign', { p_id: id, p_date: d, p_time: tm });
+    if (error) return alert(error.message); loadModels(); if (typeof renderBkMonth === 'function') renderBkMonth({ auto:true });
+  });
   const waLink = n => 'https://wa.me/' + (n.startsWith('0') ? '62' + n.slice(1) : n);
   function renderList(){
     const t = today();
-    let rows = REQ.filter(r => FILTER === 'pending' ? r.status === 'pending' : FILTER === 'upcoming' ? (r.status === 'approved' && r.slot_date >= t) : !(r.status === 'pending' || (r.status === 'approved' && r.slot_date >= t)));
-    rows.sort((a, b) => FILTER === 'past' ? (b.slot_date.localeCompare(a.slot_date)) : (a.slot_date.localeCompare(b.slot_date) || a.created_at.localeCompare(b.created_at)));
+    let rows = REQ.filter(r => FILTER === 'pending' ? (r.status === 'pending' && r.kind !== 'standby') : FILTER === 'standby' ? (r.status === 'pending' && r.kind === 'standby') : FILTER === 'upcoming' ? (r.status === 'approved' && r.slot_date >= t) : !(r.status === 'pending' || (r.status === 'approved' && r.slot_date >= t)));
+    const sd = r => r.slot_date || '9999';
+    rows.sort((a, b) => FILTER === 'past' ? (sd(b).localeCompare(sd(a))) : (sd(a).localeCompare(sd(b)) || a.created_at.localeCompare(b.created_at)));
     const takenDays = new Set(REQ.filter(r => r.status === 'approved' || r.status === 'done').map(r => r.slot_date));
     const box = document.getElementById('modList');
     if (!rows.length){ box.innerHTML = `<div class="card" style="font-size:12px; color:var(--muted); text-align:center;">${FILTER === 'pending' ? 'No new sign-ups.' : FILTER === 'upcoming' ? 'No confirmed models yet.' : 'Nothing here yet.'}</div>`; return; }
     box.innerHTML = rows.map(r => {
       const clash = r.status === 'pending' && takenDays.has(r.slot_date);
-      const past = r.slot_date < t;
-      const acts = r.status === 'pending'
+      const past = !!r.slot_date && r.slot_date < t;
+      const acts = (r.status === 'pending' && !r.slot_date)
+        ? `<div class="row" style="gap:6px; flex-wrap:wrap; width:100%;"><input type="date" data-asd="${r.id}" style="flex:1; min-width:140px;"><select data-ast="${r.id}" style="width:auto;"><option value="08:00">08.00</option><option value="10:00">10.00</option><option value="11:00">11.00</option></select><button class="btn-primary tap" data-modassign="${r.id}">Give date & confirm</button><button class="btn-ghost tap" data-modst="rejected" data-id="${r.id}">Remove</button></div>`
+        : r.status === 'pending'
         ? `<button class="btn-primary tap" data-modst="approved" data-id="${r.id}">Confirm</button><button class="btn-ghost tap" data-modst="rejected" data-id="${r.id}">Not chosen</button>`
         : r.status === 'approved'
           ? `<button class="btn-primary tap" data-modst="done" data-id="${r.id}">Done ✓</button><button class="btn-ghost tap" data-modst="noshow" data-id="${r.id}">No-show</button><button class="btn-ghost tap" data-modst="cancelled" data-id="${r.id}">Cancelled</button>`
@@ -5149,7 +5162,8 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
       return `<div class="card" style="${clash ? 'border:1.5px solid #B0566A;' : ''}">
         <div class="row" style="justify-content:space-between; align-items:flex-start;">
           <div><div style="font-weight:600; font-size:14px;">${esc(r.name)}</div>
-            <div style="font-size:12px; margin-top:2px;">${TR[r.treatment] || r.treatment} · ${fmtD(r.slot_date)} · ${r.slot_time.replace(':', '.')}</div></div>
+            <div style="font-size:12px; margin-top:2px;">${TR[r.treatment] || r.treatment} · ${r.slot_date ? fmtD(r.slot_date) + ' · ' + r.slot_time.replace(':', '.') : 'Standby'}</div>
+            ${r.kind === 'standby' && r.availability ? `<div style="font-size:11.5px; margin-top:2px;"><span style="color:var(--muted);">Usually free:</span> ${AVL(r.availability)}</div>` : ''}</div>
           <span class="tag">${STL[r.status]}</span>
         </div>
         ${clash ? '<div style="font-size:11px; color:#B0566A; margin-top:6px;">Someone is already confirmed for this date.</div>' : ''}
@@ -5188,7 +5202,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
   // photos are only kept while needed: 30 days after the date for finished / not-chosen sign-ups
   async function cleanup(){
     const cut = new Date(Date.now() + 7*3600e3 - 30*864e5).toISOString().slice(0,10);
-    const old = REQ.filter(r => r.photos && r.photos.length && r.slot_date < cut && r.status !== 'pending' && r.status !== 'approved');
+    const old = REQ.filter(r => r.photos && r.photos.length && (r.slot_date || r.created_at.slice(0,10)) < cut && r.status !== 'pending' && r.status !== 'approved');
     for (const r of old){
       const { error } = await sb.storage.from('ngd-models').remove(r.photos);
       if (!error) { await sb.from('ngd_model_requests').update({ photos: [] }).eq('id', r.id); r.photos = []; }
