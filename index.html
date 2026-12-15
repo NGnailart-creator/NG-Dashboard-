@@ -77,7 +77,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261215074537';
+(function(){ var B='20261215075042';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -3276,7 +3276,7 @@ document.getElementById('topnav').addEventListener('click', e => { const b = e.t
 
 // ---------- TRENDS (posts for the client website: photo, short caption, recommendation) ----------
 const TREND_RECS = [['overlay','Overlay'],['real','Real nails'],['extension','Extension'],['press_on','Press on']];
-let TRENDS = [], TR_FILE = null, TR_REC = new Set(), TR_ART = new Set();
+let TR_AI = false, TRENDS = [], TR_FILE = null, TR_REC = new Set(), TR_ART = new Set();
 pages.insertAdjacentHTML('beforeend', `
 <div class="pagesec section-hidden" id="page-trends">
   <div class="card">
@@ -3291,14 +3291,18 @@ pages.insertAdjacentHTML('beforeend', `
     <div class="row" id="trRecs" style="gap:6px; flex-wrap:wrap;">${TREND_RECS.map(([k,l]) => `<button class="pill tap" data-trrec="${k}">${l}</button>`).join('')}</div>
     <div style="font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Who can do it</div>
     <div class="row" id="trArts" style="gap:6px; flex-wrap:wrap;"></div>
-    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Photo credit (optional, e.g. @artist)</label>
-    <input id="trCredit" maxlength="40" placeholder="@" />
+    <div style="font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Photo</div>
+    <div class="row" style="gap:6px; flex-wrap:wrap;"><button class="pill tap" data-trai="1">✦ Made by AI</button></div>
+    <div id="trCreditBox"><label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Photo credit (optional, e.g. @artist)</label>
+    <input id="trCredit" maxlength="40" placeholder="@" /></div>
     <button class="btn-primary tap" id="trPost" style="width:100%; margin-top:14px; padding:12px;">Post to Trends</button>
   </div>
   <div id="trList"></div>
 </div>`);
 const trArtists = () => people.filter(x => x.role !== 'Admin');
 function drawTrForm(){
+  const ai = document.querySelector('[data-trai]'); if (ai) ai.classList.toggle('active', TR_AI);
+  const cb = document.getElementById('trCreditBox'); if (cb) cb.style.display = TR_AI ? 'none' : '';
   document.querySelectorAll('[data-trrec]').forEach(b => b.classList.toggle('active', TR_REC.has(b.dataset.trrec)));
   document.getElementById('trArts').innerHTML = trArtists().map(a => `<button class="pill tap${TR_ART.has(a.id) ? ' active' : ''}" data-trart="${a.id}">${esc(a.name)}</button>`).join('');
 }
@@ -3315,6 +3319,7 @@ async function loadTrends(){
         <div style="font-size:12.5px; white-space:pre-wrap;">${esc(t.caption || '')}</div>
         ${(t.recs||[]).length ? `<div style="font-size:10.5px; color:var(--muted); margin-top:4px;">Recommended: ${t.recs.map(recL).join(' · ')}</div>` : ''}
         ${(t.artists||[]).length ? `<div style="font-size:10.5px; color:var(--muted); margin-top:2px;">By: ${t.artists.map(id => esc((people.find(x => x.id === id)||{}).name || '')).join(', ')}</div>` : ''}
+        ${t.ai ? '<div style="font-size:10.5px; color:var(--muted); margin-top:2px;">✦ Made by AI</div>' : t.credit ? `<div style="font-size:10.5px; color:var(--muted); margin-top:2px;">Credit: ${esc(t.credit)}</div>` : ''}
         <div style="font-size:11px; margin-top:6px;">♡ ${t.saves} saved · ✦ ${t.wants} “I want this look”</div>
         <div style="font-size:10px; color:var(--muted); margin-top:2px;">${t.live ? 'Live' : 'Hidden'} · posted ${new Date(t.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}</div>
       </div></div>
@@ -3324,6 +3329,7 @@ async function loadTrends(){
 document.getElementById('trFile').onchange = e => { const f = e.target.files[0]; if (!f) return; TR_FILE = f; const im = document.getElementById('trPrev'); im.src = URL.createObjectURL(f); im.style.display = 'block'; document.getElementById('trPickTxt').style.display = 'none'; };
 document.addEventListener('click', async e => {
   const r = e.target.closest('[data-trrec]'); if (r){ const k = r.dataset.trrec; TR_REC.has(k) ? TR_REC.delete(k) : TR_REC.add(k); drawTrForm(); return; }
+  if (e.target.closest('[data-trai]')){ TR_AI = !TR_AI; drawTrForm(); return; }
   const a = e.target.closest('[data-trart]'); if (a){ const k = a.dataset.trart; TR_ART.has(k) ? TR_ART.delete(k) : TR_ART.add(k); drawTrForm(); return; }
   if (e.target.closest('#trPost')){
     const btn = document.getElementById('trPost'), cap = document.getElementById('trCap').value.trim();
@@ -3334,9 +3340,9 @@ document.addEventListener('click', async e => {
       const b = await resizeImage(TR_FILE, 1440, 0.8), path = `trends/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${extFor(b)}`;
       const up = await sb.storage.from(COLOR_BUCKET).upload(path, b, { contentType: b.type }); if (up.error) throw up.error;
       const credit = document.getElementById('trCredit').value.trim();
-      const ins = await sb.from('ngd_trends').insert({ photo: path, caption: cap, recs: [...TR_REC], artists: [...TR_ART], credit: credit ? (credit[0] === '@' ? credit : '@' + credit) : null, created_by: currentUser.id });
+      const ins = await sb.from('ngd_trends').insert({ photo: path, caption: cap, recs: [...TR_REC], artists: [...TR_ART], ai: TR_AI, credit: !TR_AI && credit ? (credit[0] === '@' ? credit : '@' + credit) : null, created_by: currentUser.id });
       if (ins.error){ await sb.storage.from(COLOR_BUCKET).remove([path]); throw ins.error; }
-      TR_FILE = null; TR_REC.clear(); TR_ART.clear(); document.getElementById('trCap').value = ''; document.getElementById('trCredit').value = '';
+      TR_FILE = null; TR_AI = false; TR_REC.clear(); TR_ART.clear(); document.getElementById('trCap').value = ''; document.getElementById('trCredit').value = '';
       const im = document.getElementById('trPrev'); im.style.display = 'none'; im.removeAttribute('src'); document.getElementById('trPickTxt').style.display = '';
       alert('Posted ✦ It is live on the client website.'); loadTrends();
     } catch (err){ alert(err.message || String(err)); }
