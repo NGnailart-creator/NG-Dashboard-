@@ -4229,7 +4229,7 @@ document.getElementById('bellBtn').onclick = async () => {
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
     ${NOTIFS.length ? NOTIFS.map(x => `<div style="border-top:1px solid var(--hairline); padding:9px 0; ${x.read_at ? 'opacity:.6;' : ''}">
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc((x.data && x.data.i18n && (x.data.i18n[currentLang] || {}).title) || x.title)}</div>
-      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}
+      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
@@ -4965,6 +4965,77 @@ async function plTeamLoad(){
     ${p.result ? `<div style="font-size:11.5px; margin-top:5px; background:var(--tint); border-radius:10px; padding:7px 9px;">${esc(p.result)}</div>` : ''}</div>`).join('');
 }
 if (currentUser.role === 'Owner') { setTimeout(plTeamLoad, 1500); setInterval(plTeamLoad, 120000); }
+
+// ----- Owner: "Catatan tim" hub (model evaluations + daily plan history), opened from Home or a notification -----
+const HUB_DAY = d => new Date(d + 'T12:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+let HUB_TAB = 'eval', HUB_MONTH = null;
+async function hubEvals(){
+  const [ev, rq] = await Promise.all([sb.from('ngd_model_evals').select('request_id,self_avg,owner_avg,submitted_at').order('submitted_at', { ascending: false }), sb.from('ngd_model_requests').select('id,name,slot_date')]);
+  const R = {}; (rq.data || []).forEach(r => R[r.id] = r);
+  return (ev.data || []).map(e => ({ ...e, req: R[e.request_id] || {} }));
+}
+async function hubDraw(){
+  const ov = document.getElementById('hubPop'); if (!ov) return;
+  const body = ov.querySelector('[data-hubbody]');
+  ov.querySelectorAll('[data-hubtab]').forEach(b => b.classList.toggle('active', b.dataset.hubtab === HUB_TAB));
+  body.innerHTML = `<div style="font-size:12px; color:var(--muted); padding:10px 0;">…</div>`;
+  if (HUB_TAB === 'eval') {
+    const L = await hubEvals();
+    body.innerHTML = L.length ? L.map(e => `<button class="tap" data-hubeval="${e.request_id}" style="display:block; width:100%; text-align:left; border:1px solid var(--hairline); background:#fff; border-radius:14px; padding:12px 14px; margin-top:8px; font:inherit; color:inherit; cursor:pointer;">
+        <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;"><b style="font-size:13.5px; font-weight:600;">${esc(e.req.name || '–')}</b>${e.owner_avg == null ? `<span class="tag" style="background:#F6DCE2; white-space:nowrap;">${ct('Belum kamu nilai', 'Not scored by you')}</span>` : `<span class="tag" style="white-space:nowrap;">✓ ${ct('Dinilai', 'Scored')}</span>`}</div>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${e.req.slot_date ? HUB_DAY(e.req.slot_date) : ''}</div>
+        <div style="font-size:12px; margin-top:6px;">${ct('Nilai Fida', "Fida's score")} <b>${e.self_avg ?? '–'}</b>${e.owner_avg != null ? ` · ${ct('Nilai owner', 'Owner score')} <b>${e.owner_avg}</b>` : ''} <span style="float:right; color:var(--muted);">${ct('Buka', 'Open')} →</span></div></button>`).join('')
+      : `<div style="font-size:12px; color:var(--muted); padding:12px 0;">${ct('Belum ada penilaian sesi model.', 'No model-session evaluations yet.')}</div>`;
+    return;
+  }
+  if (!HUB_MONTH) HUB_MONTH = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
+  const { data, error } = await sb.rpc('ngd_plan_history', { p_month: HUB_MONTH + '-01' });
+  if (error) { body.innerHTML = `<div style="font-size:12px; color:#B0566A;">${esc(error.message)}</div>`; return; }
+  body.innerHTML = `<input type="month" data-hubmonth value="${HUB_MONTH}" style="width:auto; padding:5px 8px; font-size:12px; margin-top:8px;">` + ((data || []).length ? data.map(p => {
+      const n = p.items.length, k = p.items.filter(x => x.done).length;
+      return `<div style="border:1px solid var(--hairline); background:#fff; border-radius:14px; padding:12px 14px; margin-top:8px;">
+        <div style="display:flex; justify-content:space-between; gap:8px;"><b style="font-size:13px; font-weight:600;">${esc(p.name)} · ${HUB_DAY(p.d)}</b><span class="tag" style="white-space:nowrap;">${p.done_at ? `${k}/${n} ${ct('selesai', 'done')}` : ct('belum lapor', 'not reported')}</span></div>
+        ${p.items.map(x => `<div style="font-size:12px; margin-top:5px;">${p.done_at ? (x.done ? '✓ ' : '✗ ') : '• '}<span style="color:var(--muted);">${esc(x.cat)}</span> — ${esc(x.text)}</div>`).join('')}
+        ${p.result ? `<div style="font-size:11.5px; margin-top:7px; background:var(--tint); border-radius:10px; padding:7px 9px; white-space:pre-line;">${esc(p.result)}</div>` : ''}</div>`; }).join('')
+    : `<div style="font-size:12px; color:var(--muted); padding:12px 0;">${ct('Belum ada rencana di bulan ini.', 'No plans this month.')}</div>`);
+}
+window.ngHub = function(tab){
+  if (tab) HUB_TAB = tab;
+  document.getElementById('hubPop')?.remove();
+  const ov = document.createElement('div'); ov.id = 'hubPop';
+  ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.42); z-index:95; display:flex; justify-content:center; align-items:flex-end;';
+  ov.innerHTML = `<div style="background:var(--bg); width:100%; max-width:480px; height:90vh; overflow:auto; border-radius:22px 22px 0 0; padding:18px 16px 30px;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><div><div class="eyebrow">${ct('Catatan tim', 'Team notes')}</div><div class="title" style="font-size:18px; margin-top:3px;">📒 ${ct('Catatan Fida', "Fida's notes")}</div></div><button class="tap" data-hubx style="border:0; background:none; font-size:20px; width:40px; height:40px; cursor:pointer; color:var(--text);">✕</button></div>
+    <div class="row" style="gap:6px; margin-top:12px;"><button class="pill tap" data-hubtab="eval" style="flex:1; font-size:12px;">📄 ${ct('Penilaian model', 'Model sessions')}</button><button class="pill tap" data-hubtab="plan" style="flex:1; font-size:12px;">🗓 ${ct('Rencana harian', 'Daily plans')}</button></div>
+    <div data-hubbody></div></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-hubx]')) ov.remove(); });
+  hubDraw();
+};
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-hubtab]'); if (t) { HUB_TAB = t.dataset.hubtab; return hubDraw(); }
+  const ev = e.target.closest('[data-hubeval]'); if (ev) { document.getElementById('hubPop')?.remove(); if (window.ngOpenEval) window.ngOpenEval(ev.dataset.hubeval); return; }
+  const op = e.target.closest('[data-hubopen]'); if (op) return ngHub(op.dataset.hubopen);
+  const rt = e.target.closest('[data-nproute]'); if (rt) {
+    let o = rt; while (o.parentElement && o.parentElement !== document.body) o = o.parentElement; if (o.parentElement === document.body) o.remove();
+    const k = rt.dataset.nproute;
+    if (k === 'model_eval') return ngHub('eval');
+    if (/^daily_plan/.test(k)) return ngHub('plan');
+    const nb = document.querySelector('.navbtn[data-key="review"]'); if (nb) nb.click();
+  }
+});
+document.addEventListener('change', e => { const m = e.target.closest('[data-hubmonth]'); if (m && m.value) { HUB_MONTH = m.value; hubDraw(); } });
+async function hubHome(){
+  if (currentUser.role !== 'Owner') return;
+  const home = document.getElementById('page-home'); if (!home) return;
+  const L = await hubEvals().catch(() => []); const todo = L.filter(e => e.owner_avg == null).length;
+  let card = document.getElementById('hubCard');
+  if (!card) { home.insertAdjacentHTML('afterbegin', '<div class="card" id="hubCard"></div>'); card = document.getElementById('hubCard'); }
+  card.innerHTML = `<div class="eyebrow">📒 ${ct('Catatan Fida', "Fida's notes")}</div>
+    <div class="row" style="gap:6px; margin-top:10px;"><button class="btn-primary tap" data-hubopen="eval" style="flex:1; padding:11px; font-size:12px;">📄 ${ct('Penilaian model', 'Model sessions')}${todo ? ` (${todo})` : ''}</button><button class="btn-ghost tap" data-hubopen="plan" style="flex:1; padding:11px; font-size:12px;">🗓 ${ct('Rencana harian', 'Daily plans')}</button></div>
+    ${todo ? `<div style="font-size:11px; color:var(--muted); margin-top:6px;">${ct(`${todo} penilaian belum kamu beri nilai owner.`, `${todo} evaluation${todo > 1 ? 's' : ''} still need your owner score.`)}</div>` : ''}`;
+}
+if (currentUser.role === 'Owner') { setTimeout(hubHome, 1400); setInterval(hubHome, 180000); }
 
 // ----- Falah (admin) + owner: client reminders -----
 let RM = null;
@@ -5718,6 +5789,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     cleanup();
   }
   window.loadModels = loadModels;
+  window.ngOpenEval = async id => { if (!REQ.some(x => x.id === id) || !EVALS[id]) await loadModels(); const r = REQ.find(x => x.id === id); if (r) openEvalSheet(r); };
   loadModels();
   setInterval(() => { if (!document.getElementById('page-models').classList.contains('section-hidden')) return; loadModels(); }, 300000);
 })();
