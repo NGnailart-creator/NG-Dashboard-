@@ -2103,6 +2103,8 @@ function openTreatmentForm(clientId, editT){
     if (cid){
       const { data } = await sb.from('ngd_treatments').select('items, reward, status').eq('client_id', cid).order('created_at',{ascending:false}).limit(10);
       past = [...new Set((data||[]).flatMap(t => (t.items||[]).map(i => i.label)))];
+      // always use the client's latest data (she may have just filled in her birthday on the website)
+      { const fr = await sb.from('ngd_clients').select('*').eq('id', cid).maybeSingle(); if (fr.data){ const i = clients.findIndex(x => x.id === cid); const m = mapClientRow(fr.data); if (i >= 0) clients[i] = m; else clients.push(m); } }
       const c = clients.find(x => x.id === cid);
       const nextVisit = (c ? c.visits : 0) + 1;
       const cycle = ((nextVisit - 1) % 10) + 1;
