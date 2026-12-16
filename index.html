@@ -4183,22 +4183,29 @@ function npForm(d){
   return h + `<div data-npmsg role="alert" style="font-size:12px; color:#B0566A; margin:8px 0; min-height:4px;"></div></div>`;
 }
 function npShow(x){
-  const d = x.data || {}; NP_SHOWN.add(x.id); document.getElementById('npPop')?.remove();
+  const d0 = x.data || {}, d = d0.i18n ? { ...d0, ...(d0.i18n[currentLang] || d0.i18n.id || {}) } : d0; NP_SHOWN.add(x.id);
+  const needAck = d.ack && !x.read_at; document.getElementById('npPop')?.remove();
   const rows = (d.rows || []).map(r => `<div style="display:flex; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--hairline);"><div><div style="font-size:13.5px; font-weight:600;">${esc(r.label)}</div><div style="font-size:12px; color:var(--muted); line-height:1.5; margin-top:3px;">${esc(r.sub || '')}</div></div>${r.n != null ? `<div style="font-size:21px; font-weight:500; white-space:nowrap;${r.low ? ' color:#B0566A;' : ''}">${esc(String(r.n))}<span style="font-size:13px; color:var(--muted); font-weight:400;">/${esc(String(r.total))}</span></div>` : ''}</div>`).join('');
   const ov = document.createElement('div'); ov.id = 'npPop';
   ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.42); z-index:9600; display:flex; align-items:center; justify-content:center; padding:18px;';
   ov.innerHTML = `<div role="dialog" aria-modal="true" style="position:relative; background:#fff; color:#111; width:100%; max-width:380px; max-height:88vh; overflow:auto; border-radius:24px; padding:26px 22px 16px;">
-    <button data-npx aria-label="${currentLang === 'id' ? 'Tutup' : 'Close'}" style="position:absolute; right:12px; top:12px; width:36px; height:36px; border:0; background:none; font-size:17px; color:var(--muted); cursor:pointer;">✕</button>
+    ${needAck ? '' : `<button data-npx aria-label="${currentLang === 'id' ? 'Tutup' : 'Close'}" style="position:absolute; right:12px; top:12px; width:36px; height:36px; border:0; background:none; font-size:17px; color:var(--muted); cursor:pointer;">✕</button>`}
     <div style="font-size:11px; font-weight:500; color:var(--muted); padding-right:30px;">${esc(d.eyebrow || '')}</div>
     <div style="font-family:'Abhaya Libre',Montserrat,serif; font-weight:500; font-size:27px; line-height:1.15; margin:6px 0 16px;">${esc(d.heading || x.title)}</div>
     ${d.intro ? `<div style="font-size:13px; line-height:1.6; margin-bottom:14px;">${esc(d.intro)}</div>` : ''}${rows}
     ${d.focus ? `<div style="background:#FFF7EF; border-radius:14px; padding:13px 14px; font-size:12.5px; line-height:1.55; margin:4px 0 16px;">${d.focus_title ? `<div style="font-weight:600; margin-bottom:3px;">${esc(d.focus_title)}</div>` : ''}${esc(d.focus)}</div>` : ''}
     ${npForm(d)}${d.form && !d.answer ? `<button class="btn-primary tap" data-npsave style="width:100%; padding:13px; border-radius:12px;">${npT('Simpan catatan', 'Save notes')}</button>` : ''}
     ${d.button && !(d.form && !d.answer) ? `<button class="btn-primary tap" data-npgo="${esc(d.go || 'home')}" style="width:100%; padding:13px; border-radius:12px;">${esc(d.button)}</button>` : ''}
-    <button class="tap" data-npx style="display:block; width:100%; border:0; background:none; padding:12px 0 6px; font:500 13px Montserrat,sans-serif; color:#111; cursor:pointer;">${d.form && !d.answer ? npT('Isi nanti', 'Fill in later') : npT('Tutup', 'Close')}</button>
+    ${needAck ? `<div data-npackhint style="font-size:11.5px; color:var(--muted); text-align:center; margin:6px 0 8px;">${npT('Scroll sampai bawah dulu ya.', 'Scroll to the bottom first.')}</div><button class="btn-primary tap" data-npack disabled style="width:100%; padding:13px; border-radius:12px; opacity:.45;">${esc(d.ack_label || npT('Oke, aku sudah baca dan mengerti', 'OK, I have read and understood'))}</button>` : ''}
+    ${needAck ? '' : `<button class="tap" data-npx style="display:block; width:100%; border:0; background:none; padding:12px 0 6px; font:500 13px Montserrat,sans-serif; color:#111; cursor:pointer;">${d.form && !d.answer ? npT('Isi nanti', 'Fill in later') : npT('Tutup', 'Close')}</button>`}
     <div style="text-align:center; font-size:11px; color:var(--muted); margin-top:4px;">${currentLang === 'id' ? 'Bisa dibuka lagi dari 🔔 Notifications.' : 'You can open this again from 🔔 Notifications.'}</div></div>`;
   document.body.appendChild(ov);
+  if (needAck) { const dlg = ov.firstElementChild, ab = ov.querySelector('[data-npack]');
+    const chk = () => { if (dlg.scrollTop + dlg.clientHeight >= dlg.scrollHeight - 12) { ab.disabled = false; ab.style.opacity = ''; const h = ov.querySelector('[data-npackhint]'); if (h) h.style.visibility = 'hidden'; } };
+    dlg.addEventListener('scroll', chk); setTimeout(chk, 300); }
   ov.addEventListener('click', async e => {
+    const ak = e.target.closest('[data-npack]');
+    if (ak) { if (ak.disabled) return; ak.disabled = true; x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); ov.remove(); loadNotifs(); return; }
     const fu = e.target.closest('[data-npfu]'); if (fu) { ov.dataset.fu = fu.dataset.npfu; ov.querySelectorAll('[data-npfu]').forEach(b => b.classList.toggle('active', b === fu)); return; }
     const sv = e.target.closest('[data-npsave]');
     if (sv) {
@@ -4221,14 +4228,14 @@ document.getElementById('bellBtn').onclick = async () => {
   ov.innerHTML = `<div style="background:var(--bg); width:100%; max-width:440px; max-height:75vh; overflow:auto; border-radius:18px; padding:16px;">
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
     ${NOTIFS.length ? NOTIFS.map(x => `<div style="border-top:1px solid var(--hairline); padding:9px 0; ${x.read_at ? 'opacity:.6;' : ''}">
-      <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc(x.title)}</div>
-      ${x.body ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}
+      <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc((x.data && x.data.i18n && (x.data.i18n[currentLang] || {}).title) || x.title)}</div>
+      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', ev => { const np = ev.target.closest('[data-npopen]'); if (np) { ov.remove(); const nx = NOTIFS.find(n => n.id === np.dataset.npopen); if (nx) npShow(nx); return; } if (ev.target === ov || ev.target.closest('[data-close]')) ov.remove(); if (ev.target.closest('[data-gobook]')){ ov.remove(); showPage('calendar'); } if (ev.target.closest('[data-gochat]')){ ov.remove(); showPage('chat'); loadChat(); } });
-  const unread = NOTIFS.filter(x => !x.read_at).map(x => x.id);
+  const unread = NOTIFS.filter(x => !x.read_at && !(x.data && x.data.ack)).map(x => x.id);
   if (unread.length){ await sb.from('ngd_notifications').update({ read_at: new Date().toISOString() }).in('id', unread); loadNotifs(); }
 };
 
@@ -4678,7 +4685,7 @@ async function loadReview(){
   list.innerHTML = '<div class="card" style="font-size:12px; color:var(--muted);">…</div>';
   const { data, error } = await sb.rpc('ngd_punctuality', { p_month: revMonthVal() });
   if (error){ list.innerHTML = `<div class="card" style="font-size:12px; color:#B0566A;">${esc(error.message)}</div>`; return; }
-  REV = data; drawReview(); if (window.loadCiEval) loadCiEval();
+  REV = data; drawReview(); if (window.loadCiEval) loadCiEval(); if (window.lbLoad) lbLoad();
 }
 function drawReview(){
   const list = document.getElementById('revList'), d = REV; if (!d) return;
@@ -5013,14 +5020,17 @@ window.loadCiEval = async function(){
     const appeals = (p.items || []).filter(i => i.appeal);
     return `<div class="card" data-cip="${p.staff_id}"><div class="eyebrow">${ct('Check-in & standby', 'Check-in & standby')}</div>
       <div class="row" style="gap:6px; margin-top:10px;">${box2('✅ ' + (p.on_time + p.approved), ct('Tepat waktu', 'On time'))}${box2('⏰ ' + p.late, ct('Terlambat', 'Late'))}${box2('😢 ' + p.missed, ct('Tidak check-in', 'Missed'))}</div>
-      <div class="row" style="gap:6px; margin-top:6px;">${box2(pct == null ? '–' : pct + '%', ct('Tepat waktu', 'On time rate'))}${box2(p.avg_early ? p.avg_early + ct(' mnt', ' min') : '–', ct('Rata-rata lebih awal', 'Avg. early'))}${box2('🔒 ' + p.closed, ct('Closing tercatat', 'Closings logged'))}</div>
+      <div class="row" style="gap:6px; margin-top:6px;">${box2(pct == null ? '–' : pct + '%', ct('Tepat waktu', 'On time rate'))}${box2(p.avg_early ? p.avg_early + ct(' mnt', ' min') : '–', ct('Rata-rata lebih awal', 'Avg. early'))}</div>
+      <div class="eyebrow" style="margin-top:14px;">${ct('Closing studio', 'Studio closing')}</div>
+      <div class="row" style="gap:6px; margin-top:8px;">${box2('🔒 ' + (p.close_on_time || 0), ct('Tepat waktu (≤19:00)', 'On time (by 19:00)'))}${box2('⏰ ' + (p.close_late || 0), ct('Lewat 19:00', 'After 19:00'))}${box2('😢 ' + (p.close_missed || 0), ct('Tidak closing', 'No closing'))}</div>
+      <div class="row" style="gap:6px; margin-top:6px;">${box2('🧹 ' + (p.last_closer || 0), ct('Jadi yang terakhir (vacuum, AC, lampu, pintu)', 'Last one out (vacuum, AC, lights, door)'))}</div>
       ${appeals.map(i => `<div style="margin-top:8px; border:1px solid ${i.appeal.status === 'pending' ? '#B0566A' : 'var(--hairline)'}; border-radius:12px; padding:9px 11px; font-size:12px;">
         <b>${fd(i.d)}</b> · ${i.appeal.kind === 'arrived_earlier' ? ct(`Sudah sampai ${i.appeal.arrived}, telat check-in`, `Arrived ${i.appeal.arrived}, checked in late`) : ct('Terlambat', 'Late')}<div style="margin-top:3px;">${esc(i.appeal.reason || '')}</div>
         ${(() => { const st = i.appeal.status, k = p.staff_id + '|' + i.d; const lab = st === 'approved' ? ct('Diterima · tidak telat', 'Approved · on time') : st === 'approved_late' ? ct('Alasan diterima · tetap telat', 'Reason accepted · still late') : ct('Ditolak', 'Not approved');
           const btns = `<div class="row" style="gap:5px; margin-top:8px; flex-wrap:wrap;"><button class="pill tap${st === 'approved' ? ' active' : ''}" data-cidec="${k}|approved" style="flex:1; font-size:10.5px;">${ct('Terima · tidak telat', 'Approve · on time')}</button><button class="pill tap${st === 'approved_late' ? ' active' : ''}" data-cidec="${k}|approved_late" style="flex:1; font-size:10.5px;">${ct('Terima · tetap telat', 'Approve · late')}</button><button class="pill tap${st === 'rejected' ? ' active' : ''}" data-cidec="${k}|rejected" style="flex:1; font-size:10.5px;">${ct('Tolak', 'Reject')}</button></div>`;
           if (st === 'pending') return isOwner ? btns : `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${ct('Menunggu owner', 'Waiting for owner')}</div>`;
           return `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${lab}${isOwner ? ` · <a href="#" data-cichange="${k}" style="color:var(--text);">${ct('Ubah', 'Change')}</a>` : ''}</div>${isOwner ? `<div data-cichoices="${k}" style="display:none;">${btns}</div>` : ''}`; })()}</div>`).join('')}
-      ${(p.items || []).length ? `<details style="margin-top:8px;"><summary style="font-size:11px; color:var(--muted); cursor:pointer;">${ct('Rincian per hari', 'Per day')} (${p.items.length})</summary>${p.items.map(i => `<div class="row" style="justify-content:space-between; font-size:11.5px; padding:4px 0; border-top:1px dotted var(--hairline);"><span>${fd(i.d)}${i.kind === 'training' ? ' · training' : ''}</span><span>${stx(i)}${i.closing != null ? ' · 🔒' : ''}</span></div>${p.staff_id === currentUser.id && (i.status === 'late' || i.status === 'missed') && !i.appeal ? `<button class="btn-ghost tap" data-ciappeal="${i.d}" style="width:100%; font-size:11px; margin:2px 0 6px;">${ct('Ajukan banding / beri alasan', 'Appeal / give a reason')}</button>` : ''}`).join('')}</details>` : ''}
+      ${(p.items || []).length ? `<details style="margin-top:8px;"><summary style="font-size:11px; color:var(--muted); cursor:pointer;">${ct('Rincian per hari', 'Per day')} (${p.items.length})</summary>${p.items.map(i => `<div class="row" style="justify-content:space-between; font-size:11.5px; padding:4px 0; border-top:1px dotted var(--hairline);"><span>${fd(i.d)}${i.kind === 'training' ? ' · training' : ''}</span><span>${stx(i)}</span></div>${i.close_status && i.close_status !== 'pending' ? `<div style="font-size:10.5px; color:var(--muted); text-align:right; padding:0 0 4px;">${i.close_status === 'missed' ? '😢 ' + ct('Tidak closing', 'No closing') : (i.close_status === 'late' ? '⏰ ' : '🔒 ') + ct('Closing', 'Closing') + ' ' + (i.close_time || '') + (i.last ? ' · ' + ct('terakhir di studio', 'last one out') + (i.vacuum ? ' · 🧹 vacuum' : '') : (i.closing ? ' · ' + ct('ditutup', 'closed by') + ' ' + esc(i.closing) : ''))}</div>` : ''}${p.staff_id === currentUser.id && (i.status === 'late' || i.status === 'missed') && !i.appeal ? `<button class="btn-ghost tap" data-ciappeal="${i.d}" style="width:100%; font-size:11px; margin:2px 0 6px;">${ct('Ajukan banding / beri alasan', 'Appeal / give a reason')}</button>` : ''}`).join('')}</details>` : ''}
     </div>`; }).join('');
   if (data.admin) { const a = data.admin;
     const adm = people.find(x => x.role === 'Admin');
@@ -5108,6 +5118,78 @@ document.addEventListener('click', async e => {
       const { error } = await sb.rpc('ngd_checkin_set_studio', { p_lat: c.latitude, p_lng: c.longitude, p_radius: 150 }); if (error) throw new Error(error.message);
       m.textContent = '✓ ' + ct(`Lokasi studio tersimpan (±${Math.round(c.accuracy)} m).`, `Studio location saved (±${Math.round(c.accuracy)} m).`); setTimeout(loadCiEval, 1500);
     } catch (err) { m.style.color = '#B0566A'; m.textContent = err.message; } st.disabled = false; }
+});
+
+
+// ----- Evaluasi: team letter box (suggestions / complaints, only the owner reads them) -----
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `.lbPaper{position:relative; background:#FFF7EF; border:1.5px dashed #D9C8B6; border-radius:18px; padding:18px 16px 16px; margin-bottom:12px;}
+  .lbStamp{position:absolute; right:14px; top:-12px; transform:rotate(6deg); background:#fff; border:2px dotted #B0566A; color:#B0566A; border-radius:6px; padding:5px 8px; font:600 9.5px Montserrat,sans-serif; letter-spacing:.12em; text-align:center; line-height:1.3;}
+  .lbChip{padding:8px 12px; border-radius:999px; border:1px solid var(--hairline); background:#fff; font:600 11.5px Montserrat,sans-serif; color:var(--text); cursor:pointer;}
+  .lbChip.active{background:#111; color:#FFF7EF; border-color:#111;}
+  .lbSent{animation:lbFly .9s ease forwards;} @keyframes lbFly{0%{transform:none; opacity:1;} 60%{transform:translateY(-14px) rotate(-3deg); opacity:.7;} 100%{transform:translateY(-40px) rotate(-6deg); opacity:0;}}`;
+  document.head.appendChild(st);
+})();
+let LB = { kind: null, topic: null, about: null };
+const lbTopic = (t, about) => t === 'studio' ? ct('Studio / owner', 'Studio / owner') : t === 'admin' ? 'Admin' : ct('Nail artist', 'Nail artist') + (about ? ' · ' + about : '');
+const lbKind = k => k === 'suggestion' ? ct('💡 Saran', '💡 Suggestion') : ct('😣 Keluhan', '😣 Complaint');
+const lbDay = t => new Date(t).toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+window.lbLoad = async function(){
+  const page = document.getElementById('page-review'); if (!page) return;
+  let box = document.getElementById('lbBox');
+  if (!box) { const head = page.querySelector('.card'); head.insertAdjacentHTML('afterend', '<div id="lbBox"></div>'); box = document.getElementById('lbBox'); }
+  if (isOwner) {
+    const { data, error } = await sb.rpc('ngd_letter_inbox'); if (error) { box.innerHTML = ''; return; }
+    const L = data || [], unread = L.filter(l => !l.read_at).length;
+    box.innerHTML = `<details class="card" ${unread ? 'open' : ''}><summary style="cursor:pointer; list-style:none;"><div class="eyebrow">${ct('Kotak surat tim', 'Team letter box')}</div>
+      <div style="font-size:13px; margin-top:4px;">💌 ${L.length ? ct(`${L.length} surat`, `${L.length} letters`) : ct('Belum ada surat', 'No letters yet')}${unread ? ` <span class="tag" style="background:#F6DCE2;">${ct(`${unread} belum dibaca`, `${unread} unread`)}</span>` : ''}</div>
+      <div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${ct('Hanya kamu yang bisa membaca ini.', 'Only you can read these.')}</div></summary>
+      ${L.map(l => `<div data-lbread="${l.read_at ? '' : l.id}" style="border-top:1px solid var(--hairline); padding:10px 0; margin-top:8px;">
+        <div style="font-size:12.5px;"><b style="font-weight:600;">${esc(l.sender)}</b> · ${lbKind(l.kind)} · ${esc(lbTopic(l.topic, l.about))}${l.read_at ? '' : ' <span class="tag" style="background:#F6DCE2;">' + ct('baru', 'new') + '</span>'}</div>
+        <div style="font-size:12.5px; line-height:1.55; margin-top:5px; white-space:pre-line;">${esc(l.body)}</div>
+        <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${lbDay(l.created_at)}</div>
+        ${l.read_at ? '' : `<button class="btn-ghost tap" data-lbmark="${l.id}" style="width:100%; margin-top:6px; font-size:11px;">✓ ${ct('Tandai sudah dibaca', 'Mark as read')}</button>`}</div>`).join('')}</details>`;
+    return;
+  }
+  const { data } = await sb.rpc('ngd_letter_mine'); const mine = data || [];
+  const arts = (typeof people !== 'undefined' && Array.isArray(people) ? people : []).filter(s => ['Senior artist','Junior artist'].includes(s.role) && s.id !== currentUser.id);
+  const chip = (attr, val, label, on) => `<button class="lbChip tap${on ? ' active' : ''}" ${attr}="${val}">${label}</button>`;
+  box.innerHTML = `<div class="lbPaper" id="lbPaper"><div class="lbStamp">TO: OWNER<br>NG ✉</div>
+    <div class="eyebrow">${ct('Kotak surat tim', 'Team letter box')}</div>
+    <div class="title" style="font-size:18px; margin-top:4px;">${ct('Surat untuk owner', 'A letter to the owner')}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.5;">${ct('Ada yang bikin kamu nggak nyaman, atau ide supaya studio makin enak? Tulis aja di sini. Yang baca cuma owner.', 'Something bothering you, or an idea to make the studio better? Write it here. Only the owner reads it.')}</div>
+    <div style="font-size:11.5px; font-weight:600; margin:12px 0 6px;">${ct('Ini surat…', 'This is a…')}</div>
+    <div class="row" style="gap:6px; flex-wrap:wrap;">${chip('data-lbkind', 'suggestion', lbKind('suggestion'), LB.kind === 'suggestion')}${chip('data-lbkind', 'complaint', lbKind('complaint'), LB.kind === 'complaint')}</div>
+    <div style="font-size:11.5px; font-weight:600; margin:12px 0 6px;">${ct('Tentang…', 'About…')}</div>
+    <div class="row" style="gap:6px; flex-wrap:wrap;">${chip('data-lbtopic', 'studio', '🏠 ' + ct('Studio / owner', 'Studio / owner'), LB.topic === 'studio')}${arts.length ? chip('data-lbtopic', 'artist', '💅 Nail artist', LB.topic === 'artist') : ''}${currentUser.role !== 'Admin' ? chip('data-lbtopic', 'admin', '💬 Admin', LB.topic === 'admin') : ''}</div>
+    <div data-lbarts class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px; ${LB.topic === 'artist' ? '' : 'display:none;'}">${arts.map(a => chip('data-lbabout', a.id, esc(a.name), LB.about === a.id)).join('')}</div>
+    <textarea data-lbbody maxlength="2000" placeholder="${ct('Dear owner, …', 'Dear owner, …')}" style="min-height:110px; margin-top:12px; font-size:16px; background:#fff; line-height:1.6;"></textarea>
+    <div data-lbmsg style="font-size:12px; color:#B0566A; margin-top:6px;"></div>
+    <button class="btn-primary tap" data-lbsend style="width:100%; margin-top:8px; padding:13px; border-radius:12px;">✉️ ${ct('Kirim surat', 'Send letter')}</button></div>
+    ${mine.length ? `<details class="card"><summary style="cursor:pointer; font-size:12px; font-weight:600;">💌 ${ct('Surat yang sudah kukirim', 'Letters I sent')} (${mine.length})</summary>${mine.map(l => `<div style="border-top:1px solid var(--hairline); padding:8px 0; margin-top:6px;">
+      <div style="font-size:12px;">${lbKind(l.kind)} · ${esc(lbTopic(l.topic, l.about))}</div>
+      <div style="font-size:12px; line-height:1.5; margin-top:4px; white-space:pre-line;">${esc(l.body)}</div>
+      <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">${lbDay(l.created_at)} · ${l.read ? '✓ ' + ct('Sudah dibaca owner', 'Read by the owner') : ct('Belum dibaca', 'Not read yet')}</div></div>`).join('')}</details>` : ''}`;
+};
+document.addEventListener('click', async e => {
+  const k = e.target.closest('[data-lbkind]'); if (k) { LB.kind = k.dataset.lbkind; k.parentElement.querySelectorAll('[data-lbkind]').forEach(b => b.classList.toggle('active', b === k)); return; }
+  const t = e.target.closest('[data-lbtopic]'); if (t) { LB.topic = t.dataset.lbtopic; if (LB.topic !== 'artist') LB.about = null; t.parentElement.querySelectorAll('[data-lbtopic]').forEach(b => b.classList.toggle('active', b === t)); const ar = document.querySelector('[data-lbarts]'); if (ar) ar.style.display = LB.topic === 'artist' ? '' : 'none'; return; }
+  const a = e.target.closest('[data-lbabout]'); if (a) { LB.about = a.dataset.lbabout; a.parentElement.querySelectorAll('[data-lbabout]').forEach(b => b.classList.toggle('active', b === a)); return; }
+  const mk = e.target.closest('[data-lbmark]'); if (mk) { mk.disabled = true; const { error } = await sb.rpc('ngd_letter_read', { p_id: mk.dataset.lbmark }); if (error) { mk.disabled = false; return alert(error.message); } return lbLoad(); }
+  const nv = e.target.closest('.navbtn'); if (nv && nv.dataset.key === 'review') { setTimeout(lbLoad, 60); return; }
+  const sd = e.target.closest('[data-lbsend]'); if (!sd) return;
+  const paper = document.getElementById('lbPaper'), msg = paper.querySelector('[data-lbmsg]'), body = paper.querySelector('[data-lbbody]').value.trim();
+  msg.style.color = '#B0566A'; msg.textContent = '';
+  if (!LB.kind) return msg.textContent = ct('Pilih dulu: saran atau keluhan.', 'Choose first: suggestion or complaint.');
+  if (!LB.topic) return msg.textContent = ct('Pilih suratnya tentang apa.', 'Choose what the letter is about.');
+  if (LB.topic === 'artist' && !LB.about) return msg.textContent = ct('Pilih nail artist-nya.', 'Choose the nail artist.');
+  if (body.length < 5) return msg.textContent = ct('Tulis isi suratnya dulu.', 'Write your letter first.');
+  sd.disabled = true;
+  const { error } = await sb.rpc('ngd_letter_send', { p_kind: LB.kind, p_topic: LB.topic, p_about: LB.about, p_body: body });
+  if (error) { sd.disabled = false; msg.textContent = error.message; return; }
+  paper.classList.add('lbSent');
+  setTimeout(() => { LB = { kind: null, topic: null, about: null }; lbLoad().then(() => { const p2 = document.getElementById('lbPaper'); if (p2) p2.insertAdjacentHTML('afterbegin', `<div style="background:#fff; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:10px;">💌 ${ct('Suratmu sudah terkirim ke owner. Terima kasih sudah membantu studio jadi lebih baik.', 'Your letter was sent to the owner. Thank you for helping the studio get better.')}</div>`); }); }, 900);
 });
 
 // Home nudge: late treatments the artist still needs to explain
