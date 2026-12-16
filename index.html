@@ -4731,7 +4731,8 @@ const ct = (id, en) => currentLang === 'id' ? id : en;
 const ciHM = ts => ts ? new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) : '';
 const ciMin = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const CI_ARRIVE = [['studio','Studio bersih','Studio is clean'],['chair','Kursi bersih','Chair is clean'],['table','Meja bersih','Table is clean'],['tools','Alat sudah steril','Tools are sterilised'],['ac','AC nyala','AC is on'],['music','Musik nyala','Music is on'],['notes','Sudah cek catatan & referensi klien','Checked client notes & references'],['water','Air minum siap','Drinking water is ready']];
-const CI_CLOSE = [['tools_washed','Alat sudah dicuci','Tools are washed'],['ac_off','AC mati','AC is off'],['lights_off','Lampu mati','Lights are off'],['door_locked','Pintu dikunci','Door is locked']];
+const CI_OWN = ['tools_washed','Alat milikku sudah dicuci','My own tools are washed'];
+const CI_CLOSE = [['floor_vacuumed','Lantai sudah di-vacuum','Floor is vacuumed'],['ac_off','AC mati','AC is off'],['lights_off','Lampu mati','Lights are off'],['door_locked','Pintu dikunci','Door is locked']];
 const CI_IS_ARTIST = ['Senior artist','Junior artist'].includes(currentUser.role);
 let CI = null, CI_ASKED = false;
 function ciPos(){ return new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error(ct('HP ini tidak mendukung lokasi.', 'Location is not supported on this phone.')));
@@ -4768,8 +4769,11 @@ function ciChecklist(){
 function ciCloseSheet(){
   const team = (CI.team || []).map(t => `<button class="pill tap" data-cicloser="${t.id}" style="font-size:12px;">${esc(t.name)}</button>`).join('');
   ciSheet(`<div class="eyebrow">Closing</div><div class="title" style="font-size:18px; margin-top:4px;">${ct('Siapa yang menutup studio hari ini?', 'Who is closing the studio today?')}</div>
-    <div class="row" style="gap:6px; margin-top:12px;"><button class="pill tap active" data-cimode="self" style="flex:1; font-size:12px;">${ct('Aku yang closing', "I'm closing")}</button><button class="pill tap" data-cimode="other" style="flex:1; font-size:12px;">${ct('Orang lain', 'Someone else')}</button></div>
-    <div data-ciself style="margin-top:10px;">${CI_CLOSE.map(([k, i, e]) => ciBox(k, i, e)).join('')}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin-top:12px;">${ct('Semua orang (alat masing-masing):', 'Everyone (your own tools):')}</div>
+    ${ciBox(...CI_OWN)}
+    <div class="row" style="gap:6px; margin-top:14px;"><button class="pill tap active" data-cimode="self" style="flex:1; font-size:12px;">${ct('Aku yang terakhir di studio', "I'm the last one here")}</button><button class="pill tap" data-cimode="other" style="flex:1; font-size:12px;">${ct('Masih ada orang lain', 'Someone else is still here')}</button></div>
+    <div data-ciself style="margin-top:10px;"><div style="font-size:11.5px; color:var(--muted); margin-bottom:2px;">${ct('Yang terakhir di studio:', 'The last one in the studio:')}</div>${CI_CLOSE.map(([k, i, e]) => ciBox(k, i, e)).join('')}
+      <div style="font-size:11px; background:var(--tint); border-radius:10px; padding:8px 10px; margin-top:6px;">${ct('Vacuum lantai wajib setiap hari ada klien.', 'Vacuuming the floor is required every day there is a client.')}</div></div>
     <div data-ciother style="display:none; margin-top:12px;"><div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">${ct('Yang closing:', 'Closing today:')}</div><div class="row" style="gap:6px; flex-wrap:wrap;">${team}</div></div>
     <div data-cimsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
     <button class="btn-primary tap" data-cisend="close" style="width:100%; margin-top:10px; padding:12px;">${ct('Simpan closing', 'Save closing')}</button>`);
@@ -4819,9 +4823,10 @@ document.addEventListener('click', async e => {
       res = await sb.rpc('ngd_checkin_arrive', { p_lat: c.latitude, p_lng: c.longitude, p_acc: Math.round(c.accuracy || 0), p_items: items });
     } else if (kind === 'close') {
       const mode = sh.dataset.mode || 'self';
-      if (mode === 'self') { if (items.length < CI_CLOSE.length) throw new Error(ct('Centang semua item dulu.', 'Tick every item first.')); sd.textContent = ct('Mengecek lokasi…', 'Checking location…'); const c = await ciPos();
+      if (!items.includes('tools_washed')) throw new Error(ct('Cuci alatmu sendiri dulu, lalu centang.', 'Wash your own tools first, then tick it.'));
+      if (mode === 'self') { if (items.length < CI_CLOSE.length + 1) throw new Error(ct('Centang semua item dulu.', 'Tick every item first.')); sd.textContent = ct('Mengecek lokasi…', 'Checking location…'); const c = await ciPos();
         res = await sb.rpc('ngd_checkin_close', { p_mode: 'self', p_closer: null, p_lat: c.latitude, p_lng: c.longitude, p_acc: Math.round(c.accuracy || 0), p_items: items }); }
-      else { if (!sh.dataset.closer) throw new Error(ct('Pilih siapa yang closing.', 'Choose who is closing.')); res = await sb.rpc('ngd_checkin_close', { p_mode: 'other', p_closer: sh.dataset.closer, p_lat: null, p_lng: null, p_acc: null, p_items: [] }); }
+      else { if (!sh.dataset.closer) throw new Error(ct('Pilih siapa yang closing.', 'Choose who is closing.')); res = await sb.rpc('ngd_checkin_close', { p_mode: 'other', p_closer: sh.dataset.closer, p_lat: null, p_lng: null, p_acc: null, p_items: ['tools_washed'] }); }
     } else {
       if (!sh.dataset.kind) throw new Error(ct('Pilih dulu apa yang terjadi.', 'Choose what happened first.'));
       res = await sb.rpc('ngd_checkin_appeal', { p_d: sd.dataset.cid, p_kind: sh.dataset.kind, p_arrived: (sh.querySelector('[data-citime]') || {}).value || null, p_reason: sh.querySelector('[data-cireason]').value });
