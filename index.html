@@ -208,6 +208,12 @@ const TABS = [
   {key:'pricing', label:'Pricing', icon:'💰', roles:['Owner','Admin']},
   {key:'admin', label:'Admin', icon:'🛡️', roles:['Owner']}
 ];
+// Remove is the first step of a treatment, so it is listed first everywhere (form, receipt, totals)
+const isRemoveItem = i => /remove/i.test(String(i.kind || i.sec || '')) || /^\s*remove/i.test(String(i.label || ''));
+function removeFirst(items){ return (items || []).slice().sort((a, b) => (isRemoveItem(b) ? 1 : 0) - (isRemoveItem(a) ? 1 : 0)); }
+window.removeFirst = removeFirst;
+// Junior nail artist (in training): all prices are Rp 0 for now, so Rp 0 items are allowed in the treatment log
+function zeroOK(){ const el = document.getElementById('tfArtist'); const who = el ? people.find(p => p.name === el.value || p.id === el.value) : null; return (who ? who.role : currentUser.role) === 'Junior artist'; }
 const visibleTabs = TABS.filter(tb => !tb.roles || tb.roles.includes(currentUser.role));
 
 const nav = document.getElementById('topnav');
@@ -1922,11 +1928,11 @@ function treatmentRowHtml(t){
     return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
       <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(cl ? cl.name : 'Client')}</b><span class="tag">${esc(t.artist_name||'')}</span></div>
       <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.treatment_date}${t.order_type === 'press_on' ? ' · 📦 Press-on' : t.order_type === 'cancel_dp' ? ' · ❌ Cancelled' : ''}</div>
-      ${t.order_type === 'cancel_dp' ? '' : (t.items||[]).map(i => `<div style="font-size:12px; padding:1px 0;">• ${esc(i.label)}${i.qty > 1 ? ` <span style="color:var(--muted); font-size:10.5px;">×${i.qty}</span>` : ''}</div>`).join('')}
+      ${t.order_type === 'cancel_dp' ? '' : removeFirst(t.items).map(i => `<div style="font-size:12px; padding:1px 0;">• ${esc(i.label)}${i.qty > 1 ? ` <span style="color:var(--muted); font-size:10.5px;">×${i.qty}</span>` : ''}</div>`).join('')}
       ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:3px;">“${esc(t.note)}”</div>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:4px;">🔒 Prices of other nail artists' treatments are private.</div></div>`;
   }
-  const items = (t.items||[]).map(i => `<div class="row" style="justify-content:space-between; font-size:12px; padding:2px 0;"><span>${esc(i.label)}${i.qty>1 && i.unit_price ? ` <span style="color:var(--muted); font-size:10.5px;">(${i.qty} × ${rupiah(i.unit_price)})</span>` : i.qty>1 ? ' × '+i.qty : ''}</span><span>${rupiah(i.amount)}</span></div>`).join('');
+  const items = removeFirst(t.items).map(i => `<div class="row" style="justify-content:space-between; font-size:12px; padding:2px 0;"><span>${esc(i.label)}${i.qty>1 && i.unit_price ? ` <span style="color:var(--muted); font-size:10.5px;">(${i.qty} × ${rupiah(i.unit_price)})</span>` : i.qty>1 ? ' × '+i.qty : ''}</span><span>${rupiah(i.amount)}</span></div>`).join('');
   const client = clients.find(c => c.id === t.client_id);
   const canConfirm = (isOwner || currentUser.role === 'Admin') && t.status === 'pending';
   return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
@@ -2273,7 +2279,7 @@ function openTreatmentForm(clientId, editT){
     })();
     document.getElementById('tfDate').value = editT.treatment_date || todayISO();
     const ar = document.getElementById('tfArtist'); if (editT.artist_name && ![...ar.options].some(o => o.value === editT.artist_name)) ar.insertAdjacentHTML('beforeend', `<option>${esc(editT.artist_name)}</option>`); ar.value = editT.artist_name || ar.value;
-    (editT.items||[]).forEach(i => { addRow(); const r = rows.lastElementChild; r.querySelector('.tfLabel').value = i.label||''; r.querySelector('.tfQty').value = i.qty||1; r.querySelector('.tfUnit').value = i.unit_price != null ? i.unit_price : (i.amount||0); r.dataset.kind = i.kind||''; });
+    removeFirst(editT.items).forEach(i => { addRow(); const r = rows.lastElementChild; r.querySelector('.tfLabel').value = i.label||''; r.querySelector('.tfQty').value = i.qty||1; r.querySelector('.tfUnit').value = i.unit_price != null ? i.unit_price : (i.amount||0); r.dataset.kind = i.kind||''; });
     if (!(editT.items||[]).length) addRow();
     document.getElementById('tfDiscLabel').value = editT.discount_label || ''; document.getElementById('tfDisc').value = editT.discount_amount || '';
     document.getElementById('tfVLabel').value = editT.voucher_label || ''; document.getElementById('tfVAmt').value = editT.voucher_amount || '';
@@ -2434,7 +2440,7 @@ function openTreatmentForm(clientId, editT){
       const key = priceKeyFor($('tfArtist').value);
       ST.cat = []; ((PRICING[key] || { sections: [] }).sections).forEach(sc => sc.items.forEach(it => {
         const label = it.label.replace(' ★FAV', ''), st = stepOf(sc.name), pr = parseP(it.price), unit = /\/(nail|kuku)/i.test(it.price) ? 'nail' : /\/(finger|jari)/i.test(it.price) ? 'finger' : /\/pcs/i.test(it.price) ? 'pcs' : '';
-        if (!pr.lo && !pr.hi) return;
+        if (!pr.lo && !pr.hi && !(zeroOK() && /^\s*0\s*$/.test(String(it.price)))) return;
         ST.cat.push({ id: 'c' + ST.cat.length, label, sec: sc.name, step: st, lo: pr.lo, hi: pr.hi, unit, raw: it.price, hand: !unit && (st === 'remove' || (st === 'base' && /gel|overlay/i.test(label))) });
       }));
     };
@@ -2448,7 +2454,7 @@ function openTreatmentForm(clientId, editT){
       });
       ST.extras.forEach(x => out.push({ label: x.label, qty: 1, unit: x.price, kind: x.kind || 'Other', chip: x.label }));
       if (ST.oil) out.push({ label: 'Cuticle oil — gift from ' + $('tfArtist').value, qty: 1, unit: 0, kind: 'Gift', chip: 'Cuticle oil (gift)' });
-      return out;
+      return removeFirst(out);
     };
     const sync = () => {
       const rows = document.getElementById('tfRows'); rows.innerHTML = '';
@@ -2640,11 +2646,11 @@ function openTreatmentForm(clientId, editT){
       else if (act === 'rdel') s.rows.splice(i, 1);
       else if (act === 'ext') s.ext = +v > 0 ? (s.ext >= 10 ? 0 : s.ext + 1) : Math.max(0, s.ext - 1);
       else if (act === 'newopen') { ST.showNew = !ST.showNew; render(); return; }
-      else if (act === 'madd') { const n = $('stMName').value.trim(), p = +$('stMPrice').value || 0; if (!n || !p) return alert('Isi nama dan harga.'); ST.extras.push({ id: 'm' + Date.now(), label: n, price: p, step: ST.step, kind: 'Other' }); }
+      else if (act === 'madd') { const n = $('stMName').value.trim(), p = +$('stMPrice').value || 0; if (!n || (!p && !zeroOK())) return alert(zeroOK() ? 'Isi nama item.' : 'Isi nama dan harga.'); ST.extras.push({ id: 'm' + Date.now(), label: n, price: p, step: ST.step, kind: 'Other' }); }
       else if (act === 'mdel') ST.extras = ST.extras.filter(x => x.id !== v);
       else if (act === 'newadd') {
         const n = $('stNName').value.trim(), p = +$('stNPrice').value || 0, u = $('stNUnit').value, save = $('stNSave').checked;
-        if (!n || !p) return alert('Isi nama dan harga.');
+        if (!n || (!p && !zeroOK())) return alert(zeroOK() ? 'Isi nama item.' : 'Isi nama dan harga.');
         const price = K(p) + (u ? '/' + u : '');
         if (save) {
           const key = priceKeyFor($('tfArtist').value), want = ST.step === 3 ? /design/i : /add/i;
@@ -4514,7 +4520,7 @@ function ngvReceipt(x, urls){
   const n = Math.max(1, Math.min(3, (x.photos||[]).length || 1));
   const ph = (x.photos||[]).length ? (x.photos||[]).slice(0,3).map(p => `<div class="pc"><img src="${esc(urls[p]||'')}" alt=""></div>`).join('')
     : `<div class="pc empty">${currentLang === 'id' ? 'Foto sudah dihapus otomatis (lebih dari 7 hari)' : 'Photos were deleted automatically after 7 days'}</div>`;
-  const items = (rc.items||[]).map(i => `<div class="it"><span>${esc(String(i.label||'').toUpperCase())}${i.qty > 1 ? ' × ' + i.qty : ''}</span><span>${ngvK(i.amount)}</span></div>`).join('');
+  const items = removeFirst(rc.items).map(i => `<div class="it"><span>${esc(String(i.label||'').toUpperCase())}${i.qty > 1 ? ' × ' + i.qty : ''}</span><span>${ngvK(i.amount)}</span></div>`).join('');
   const disc = (rc.discount_amount ? `<div class="it"><span>${esc(String(rc.discount_label||'DISCOUNT').toUpperCase())}</span><span>-${ngvK(rc.discount_amount)}</span></div>` : '')
     + (rc.voucher_amount ? `<div class="it"><span>${esc(String(rc.voucher_label||'VOUCHER').toUpperCase())}</span><span>-${ngvK(rc.voucher_amount)}</span></div>` : '');
   const title = x.title && !(rc.items||[]).some(i => String(i.label||'').trim().toUpperCase() === x.title.trim().toUpperCase()) ? `<div class="it"><span>${esc(x.title.toUpperCase())}</span><span></span></div>` : '';
