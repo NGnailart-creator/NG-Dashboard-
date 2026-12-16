@@ -5275,6 +5275,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
         <input type="date" id="modUntil" value="${CFG.open_until}" style="width:auto;">
       </div>
       <div class="divider"></div>
+      <button class="btn-ghost tap" data-evpts style="width:100%; font-size:11.5px; margin-bottom:10px; display:${isOwner ? '' : 'none'};">📝 Edit poin penilaian sesi model</button>
       <div style="font-size:12.5px;">Close a date <span style="color:var(--muted); font-size:11px;">(holiday, Fida busy, etc.)</span></div>
       <div class="row" style="gap:6px; margin-top:6px;">
         <input type="date" id="modCloseDay" min="${t}" style="flex:1;">
@@ -5361,6 +5362,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
         <div class="row" style="gap:6px; margin-top:10px; flex-wrap:wrap;">${(r.photos || []).map(p => URLS[p] ? `<a href="${URLS[p]}" target="_blank" rel="noopener"><img src="${URLS[p]}" style="width:84px; height:84px; object-fit:cover; border-radius:10px; border:1px solid var(--hairline);"></a>` : '<div style="width:84px; height:84px; border-radius:10px; background:var(--tint);"></div>').join('') || '<span style="font-size:11px; color:var(--muted);">Photos removed</span>'}</div>
         <div style="margin-top:10px;"><input data-modnote="${r.id}" placeholder="Team note (e.g. contacted on WA)" value="${esc(r.team_note || '')}" style="font-size:12px;"></div>
         <div class="row" style="gap:6px; margin-top:10px; flex-wrap:wrap;">${acts}</div>
+        ${evalBtn(r) ? `<div class="row" style="gap:6px; margin-top:8px; flex-wrap:wrap;">${evalBtn(r)}</div>` : ''}
         <div style="font-size:10px; color:var(--muted); margin-top:8px;">Signed up ${new Date(r.created_at).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}${r.handled_by ? ' · ' + esc(STL[r.status]) + ' by ' + esc(r.handled_by) : ''}${past && r.status === 'pending' ? ' · date has passed' : ''}</div>
       </div>`;
     }).join('');
@@ -5393,7 +5395,209 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     }
   }
 
+  // ---------- Penilaian sesi model (Fida fills, Gisel reviews; one tidy printable sheet) ----------
+  let EVALS = {}, EVAL_POINTS = [];
+  const EV_DEFAULT = [{label:'Kesiapan',hint:''},{label:'Teknik',hint:''},{label:'Kerapian hasil',hint:''},{label:'Komunikasi',hint:''}];
+  async function loadEvals(){
+    const [ev, cfg] = await Promise.all([
+      sb.from('ngd_model_evals').select('*'),
+      sb.from('ngd_site').select('value').eq('key', 'model_eval').maybeSingle()
+    ]);
+    EVALS = {}; (ev.data || []).forEach(e => EVALS[e.request_id] = e);
+    EVAL_POINTS = ((cfg.data || {}).value || {}).points || EV_DEFAULT;
+  }
+  const evStyle = document.createElement('style');
+  evStyle.textContent = `
+    .evOv{position:fixed; inset:0; z-index:9600; background:#F4EEE8; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+    .evBar{position:sticky; top:0; z-index:2; display:flex; gap:8px; align-items:center; padding:10px 14px; background:#F4EEE8; border-bottom:1px solid var(--hairline);}
+    .evBar b{flex:1; font-size:12px; letter-spacing:.18em; text-transform:uppercase; font-weight:600;}
+    .evWrap{max-width:560px; margin:0 auto; padding:14px 14px 60px;}
+    .evBox{background:#fff; border:1px solid var(--hairline); border-radius:16px; padding:16px; margin-bottom:12px;}
+    .evBox h4{margin:0 0 8px; font-size:10.5px; letter-spacing:.22em; text-transform:uppercase; font-weight:600;}
+    .evHint{font-size:11px; color:var(--muted); margin:2px 0 8px; line-height:1.5;}
+    .evPt{border-top:1px solid var(--hairline); padding:12px 0;} .evPt:first-of-type{border-top:0; padding-top:2px;}
+    .evPt .t{font-size:13px; font-weight:600;}
+    .evSc{display:flex; flex-wrap:wrap; gap:5px; margin:6px 0;}
+    .evSc button{min-width:40px; height:36px; border-radius:10px; border:1px solid var(--hairline); background:#FFF7EF; font:600 12px Montserrat,sans-serif; cursor:pointer; color:var(--text);}
+    .evSc button.on{background:#111; color:#FFF7EF; border-color:#111;}
+    .evSheet{background:#fff; width:100%; max-width:794px; margin:16px auto 60px; padding:34px 36px; box-sizing:border-box; font-family:Montserrat,sans-serif; color:#111; box-shadow:0 4px 18px rgba(0,0,0,.06);}
+    .evSheet .hd{display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1.5px solid #111; padding-bottom:10px;}
+    .evSheet .hd .ttl{font-family:'Abhaya Libre',Georgia,serif; font-size:26px; line-height:1;}
+    .evSheet .hd .br{font-size:9px; letter-spacing:.3em; text-transform:uppercase; color:#6F6A66; text-align:right; line-height:1.6;}
+    .evMeta{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 16px; margin:14px 0 12px; font-size:11px;}
+    .evMeta span{display:block; font-size:8.5px; letter-spacing:.22em; text-transform:uppercase; color:#6F6A66; margin-bottom:2px;}
+    .evT{width:100%; border-collapse:collapse; font-size:10.5px; margin-top:8px;}
+    .evT th{font-size:8.5px; letter-spacing:.16em; text-transform:uppercase; color:#6F6A66; font-weight:600; text-align:left; padding:6px 6px; border-bottom:1px solid #111;}
+    .evT td{padding:6px; border-bottom:1px solid #E9E0D6; vertical-align:top; line-height:1.45;}
+    .evT td.n{text-align:center; font-weight:600; width:48px;}
+    .evT tr.avg td{border-bottom:0; border-top:1.5px solid #111; font-weight:600;}
+    .evT input{width:46px; padding:4px; font-size:11px; text-align:center; border-radius:6px;}
+    .ev2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:14px; font-size:10.5px; line-height:1.5;}
+    .ev2 h5, .evSheet h5{margin:0 0 4px; font-size:8.5px; letter-spacing:.22em; text-transform:uppercase; color:#6F6A66; font-weight:600;}
+    .evPass{display:inline-block; padding:3px 10px; border-radius:999px; font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; font-weight:600;}
+    @media (max-width:600px){ .evSheet{padding:20px 16px;} .evMeta{grid-template-columns:repeat(2,minmax(0,1fr));} .ev2{grid-template-columns:1fr;} }
+    @media print{
+      @page{size:A4; margin:12mm;}
+      body.evPrint > *:not(.evOv){display:none !important;}
+      body.evPrint .evOv{position:static; background:#fff; overflow:visible;}
+      body.evPrint .evBar, body.evPrint .noprint{display:none !important;}
+      body.evPrint .evSheet{box-shadow:none; margin:0; padding:0; max-width:none;}
+    }`;
+  document.head.appendChild(evStyle);
+  const evClose = () => { document.querySelectorAll('.evOv').forEach(x => x.remove()); document.body.style.overflow = ''; document.body.classList.remove('evPrint'); };
+  const fmtTot = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  const TR_LABEL = r => (TR[r.treatment] || r.treatment);
+
+  async function openEvalForm(r){
+    evClose();
+    const old = EVALS[r.id] || null;
+    const pts = EVAL_POINTS.map(p => { const o = old && (old.points || []).find(x => x.label === p.label); return { label: p.label, hint: p.hint || '', score: o ? o.score : '', note: o ? (o.note || '') : '' }; });
+    let trs = [];
+    if (r.client_id){ const q = await sb.from('ngd_treatments').select('id,treatment_date,items,total,artist_name,status').eq('client_id', r.client_id).neq('status', 'cancelled').order('treatment_date', { ascending:false }).limit(10); trs = q.data || []; }
+    const trSel = old && old.treatment_id ? old.treatment_id : ((trs.find(t => t.treatment_date === r.slot_date) || {}).id || '');
+    const ov = document.createElement('div'); ov.className = 'evOv';
+    ov.innerHTML = `
+      <div class="evBar"><button class="btn-ghost tap" data-evx>✕</button><b>Penilaian sesi model</b></div>
+      <div class="evWrap">
+        <div class="evBox">
+          <h4>Model</h4>
+          <div style="font-size:14px; font-weight:600;">${esc(r.name)}</div>
+          <div style="font-size:12px; margin-top:2px;">${esc(TR_LABEL(r))} · ${fmtD(r.slot_date)} · ${r.slot_time ? r.slot_time.replace(':','.') : ''}${r.color ? ' · warna: ' + esc(r.color) : ''}</div>
+          <label class="f" style="display:block; font-size:11px; font-weight:600; margin-top:12px;">Log treatment</label>
+          <div class="evHint">Pilih log treatment yang sudah kamu buat untuk model ini (Rp 0). Belum ada? Buat dulu di Treatments, lalu buka form ini lagi.</div>
+          <select id="evTr">${trs.length ? '' : '<option value="">Belum ada log treatment</option>'}${trs.map(t => `<option value="${t.id}" ${t.id === trSel ? 'selected' : ''}>${fmtD(t.treatment_date)} · ${esc(removeFirst(t.items).map(i => i.label).join(', ').slice(0, 60))} · ${fmtTot(t.total)}</option>`).join('')}</select>
+          <div class="row" style="gap:8px; margin-top:12px;">
+            <div style="flex:1;"><label style="display:block; font-size:11px; font-weight:600; margin-bottom:4px;">Jam mulai</label><input type="time" id="evStart" value="${esc((old && old.start_time) || (r.slot_time || ''))}"></div>
+            <div style="flex:1;"><label style="display:block; font-size:11px; font-weight:600; margin-bottom:4px;">Jam selesai</label><input type="time" id="evEnd" value="${esc((old && old.end_time) || '')}"></div>
+          </div>
+        </div>
+        <div class="evBox">
+          <h4>Fokus belajar hari ini</h4>
+          <div class="evHint">Apa yang mau kamu pelajari atau latih di sesi ini?</div>
+          <textarea id="evLearn" rows="3" placeholder="Contoh: rapikan shaping almond, aplikasi overlay lebih tipis di pinggir">${esc((old && old.learn) || '')}</textarea>
+        </div>
+        <div class="evBox">
+          <h4>Nilai diri sendiri</h4>
+          <div class="evHint">Skor 1–5 (boleh setengah, misalnya 3.5). Tulis catatan singkat kenapa.</div>
+          ${pts.map((p, i) => `<div class="evPt" data-evpt="${i}">
+            <div class="t">${i + 1}. ${esc(p.label)}</div>${p.hint ? `<div class="evHint" style="margin-bottom:2px;">${esc(p.hint)}</div>` : ''}
+            <div class="evSc">${[1,1.5,2,2.5,3,3.5,4,4.5,5].map(v => `<button type="button" data-evs="${v}" class="${String(p.score) === String(v) ? 'on' : ''}">${v}</button>`).join('')}</div>
+            <input data-evn placeholder="Catatan" value="${esc(p.note)}" style="font-size:12px;">
+          </div>`).join('')}
+        </div>
+        <div class="evBox">
+          <h4>Refleksi</h4>
+          <label style="display:block; font-size:11px; font-weight:600; margin-bottom:4px;">Yang sudah baik</label>
+          <textarea id="evWell" rows="3">${esc((old && old.went_well) || '')}</textarea>
+          <label style="display:block; font-size:11px; font-weight:600; margin:10px 0 4px;">Yang perlu diperbaiki</label>
+          <textarea id="evImp" rows="3">${esc((old && old.to_improve) || '')}</textarea>
+        </div>
+        <button class="btn-primary tap" id="evSend" style="width:100%; padding:14px;">${old ? 'Kirim ulang penilaian' : 'Kirim penilaian'}</button>
+        <div style="font-size:10.5px; color:var(--muted); text-align:center; margin-top:8px;">Setelah dikirim, Gisel mendapat notifikasi dan melihatnya sebagai satu lembar penilaian.</div>
+      </div>`;
+    document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+    ov.addEventListener('click', async e => {
+      if (e.target.closest('[data-evx]')) return evClose();
+      const sbtn = e.target.closest('[data-evs]');
+      if (sbtn){ const pt = sbtn.closest('[data-evpt]'); const i = +pt.dataset.evpt; pts[i].score = pts[i].score === +sbtn.dataset.evs ? '' : +sbtn.dataset.evs;
+        pt.querySelectorAll('[data-evs]').forEach(b => b.classList.toggle('on', String(pts[i].score) === b.dataset.evs)); return; }
+      if (e.target.closest('#evSend')){
+        ov.querySelectorAll('[data-evpt]').forEach(pt => pts[+pt.dataset.evpt].note = pt.querySelector('[data-evn]').value.trim());
+        const missing = pts.filter(p => p.score === '').map(p => p.label);
+        if (missing.length) return alert('Isi skor untuk: ' + missing.join(', '));
+        if (!ov.querySelector('#evLearn').value.trim()) return alert('Isi dulu fokus belajar hari ini.');
+        const btn = e.target.closest('#evSend'); btn.disabled = true; btn.textContent = 'Mengirim…';
+        const { error } = await sb.rpc('ngd_model_eval_submit', { p: { request_id: r.id, treatment_id: ov.querySelector('#evTr').value || null, learn: ov.querySelector('#evLearn').value.trim(),
+          points: pts.map(p => ({ label: p.label, score: p.score, note: p.note })), went_well: ov.querySelector('#evWell').value.trim(), to_improve: ov.querySelector('#evImp').value.trim(),
+          start_time: ov.querySelector('#evStart').value, end_time: ov.querySelector('#evEnd').value } });
+        btn.disabled = false; btn.textContent = 'Kirim penilaian';
+        if (error) return alert('Belum terkirim: ' + error.message);
+        evClose(); await loadModels(); alert('Penilaian terkirim ✓');
+      }
+    });
+  }
+
+  async function openEvalSheet(r){
+    evClose();
+    const e = EVALS[r.id]; if (!e) return;
+    let tr = null; if (e.treatment_id){ const q = await sb.from('ngd_treatments').select('treatment_date,items,total').eq('id', e.treatment_id).maybeSingle(); tr = q.data; }
+    const own = e.owner_scores || {};
+    const avgOf = a => { const v = a.filter(x => x !== '' && x != null && !isNaN(+x)).map(Number); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 100) / 100 : null; };
+    const finalAvg = () => e.owner_avg != null ? Number(e.owner_avg) : (e.self_avg != null ? Number(e.self_avg) : null);
+    const pass = v => v == null ? '' : v >= 3.5 ? '<span class="evPass" style="background:#E7F1E8; color:#2F6B3B;">Lulus ≥ 3.5</span>' : '<span class="evPass" style="background:#F8E4E8; color:#9C3A52;">Belum lulus &lt; 3.5</span>';
+    const ov = document.createElement('div'); ov.className = 'evOv';
+    ov.innerHTML = `
+      <div class="evBar"><button class="btn-ghost tap" data-evx>✕</button><b>Penilaian · ${esc(r.name)}</b>
+        ${isOwner ? '<button class="btn-ghost tap" data-evsave style="font-size:11px;">Simpan nilai</button>' : ''}<button class="btn-primary tap" data-evpdf style="font-size:11px;">Unduh PDF</button></div>
+      <div class="evSheet" id="evSheet">
+        <div class="hd"><div class="ttl">Penilaian Sesi Model</div><div class="br">NG Nailart · training<br>dikirim ${new Date(e.submitted_at).toLocaleDateString('id-ID', { day:'numeric', month:'short', year:'numeric' })}</div></div>
+        <div class="evMeta">
+          <div><span>Nail artist</span>${esc(e.staff_name || '')}</div>
+          <div><span>Model</span>${esc(r.name)} · @${esc(r.instagram)}</div>
+          <div><span>Tanggal</span>${fmtD(r.slot_date)}</div>
+          <div><span>Treatment</span>${esc(TR_LABEL(r))}${r.color ? ' · ' + esc(r.color) : ''}</div>
+          <div><span>Jam</span>${esc((e.start_time || '–').replace(':','.'))} – ${esc((e.end_time || '–').replace(':','.'))}</div>
+          <div><span>Log treatment</span>${tr ? esc(removeFirst(tr.items).map(i => i.label).join(', ')) + ' · ' + fmtTot(tr.total) : '<span style="display:inline; letter-spacing:0; text-transform:none; color:#9C3A52; font-size:11px;">belum ditautkan</span>'}</div>
+        </div>
+        <h5>Fokus belajar</h5><div style="font-size:11px; line-height:1.5;">${esc(e.learn || '–')}</div>
+        <table class="evT">
+          <thead><tr><th style="width:26%;">Poin</th><th>Catatan Fida</th><th style="text-align:center;">Fida</th><th style="text-align:center;">Gisel</th></tr></thead>
+          <tbody>${(e.points || []).map((p, i) => `<tr><td><b>${i + 1}. ${esc(p.label)}</b></td><td>${esc(p.note || '')}</td><td class="n">${esc(String(p.score))}</td>
+            <td class="n">${isOwner ? `<input class="noprint-in" data-evo="${esc(p.label)}" inputmode="decimal" value="${esc(own[p.label] ?? '')}"><span class="printonly" style="display:none;">${esc(own[p.label] ?? '')}</span>` : esc(own[p.label] ?? '–')}</td></tr>`).join('')}
+            <tr class="avg"><td>Rata-rata</td><td>${pass(finalAvg())}</td><td class="n">${e.self_avg ?? '–'}</td><td class="n" id="evOA">${e.owner_avg ?? '–'}</td></tr></tbody>
+        </table>
+        <div class="ev2"><div><h5>Yang sudah baik</h5>${esc(e.went_well || '–')}</div><div><h5>Yang perlu diperbaiki</h5>${esc(e.to_improve || '–')}</div></div>
+        <div style="margin-top:14px;"><h5>Catatan Gisel</h5>${isOwner ? `<textarea id="evON" rows="3" style="font-size:11px;">${esc(e.owner_note || '')}</textarea><div class="printonly" style="display:none; font-size:10.5px; white-space:pre-wrap;">${esc(e.owner_note || '')}</div>` : `<div style="font-size:10.5px; white-space:pre-wrap;">${esc(e.owner_note || '–')}</div>`}</div>
+      </div>`;
+    document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+    const syncPrint = () => { ov.querySelectorAll('[data-evo]').forEach(i => { i.nextElementSibling.textContent = i.value; }); const on = ov.querySelector('#evON'); if (on) on.nextElementSibling.textContent = on.value;
+      const v = avgOf([...ov.querySelectorAll('[data-evo]')].map(i => i.value.trim())); const oa = ov.querySelector('#evOA'); if (oa) oa.textContent = v ?? '–'; };
+    ov.addEventListener('input', syncPrint);
+    ov.addEventListener('click', async ev => {
+      if (ev.target.closest('[data-evx]')) return evClose();
+      if (ev.target.closest('[data-evpdf]')){
+        syncPrint(); const st = document.createElement('style'); st.id = 'evPrintSwap'; st.textContent = '@media print{ .evSheet input, .evSheet textarea{display:none !important;} .evSheet .printonly{display:inline !important;} .evSheet div.printonly{display:block !important;} }';
+        document.head.appendChild(st); document.body.classList.add('evPrint'); window.print(); setTimeout(() => { document.body.classList.remove('evPrint'); st.remove(); }, 500); return;
+      }
+      if (ev.target.closest('[data-evsave]')){
+        const scores = {}; for (const i of ov.querySelectorAll('[data-evo]')){ const v = i.value.trim().replace(',', '.'); if (v === '') continue; if (isNaN(+v) || +v < 1 || +v > 5) return alert('Nilai harus 1–5 (boleh setengah, misalnya 3.5).'); scores[i.dataset.evo] = +v; }
+        const { error } = await sb.rpc('ngd_model_eval_review', { p_id: e.id, p_scores: scores, p_note: (ov.querySelector('#evON') || {}).value || '' });
+        if (error) return alert(error.message); await loadEvals(); renderList(); alert('Nilai tersimpan ✓');
+      }
+    });
+  }
+  document.addEventListener('click', e => {
+    const f = e.target.closest('[data-evform]'); if (f){ const r = REQ.find(x => x.id === f.dataset.evform); if (r) openEvalForm(r); return; }
+    const s = e.target.closest('[data-evsheet]'); if (s){ const r = REQ.find(x => x.id === s.dataset.evsheet); if (r) openEvalSheet(r); }
+  });
+  const evalBtn = r => {
+    if (!(r.status === 'approved' || r.status === 'done') || !r.slot_date) return '';
+    const e = EVALS[r.id];
+    const mine = currentUser.role === 'Junior artist';
+    if (e) return `<button class="btn-ghost tap" data-evsheet="${r.id}" style="font-size:11.5px;">📄 Penilaian · ${e.owner_avg ?? e.self_avg ?? '–'}</button>${mine ? `<button class="btn-ghost tap" data-evform="${r.id}" style="font-size:11px;">Edit</button>` : ''}`;
+    return mine || isOwner ? `<button class="btn-ghost tap" data-evform="${r.id}" style="font-size:11.5px;">📝 Isi penilaian</button>` : '<span style="font-size:11px; color:var(--muted);">Penilaian belum diisi</span>';
+  };
+  // owner: edit the list of points
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('[data-evpts]')) return;
+    const cur = EVAL_POINTS.map(p => p.label + (p.hint ? ' | ' + p.hint : '')).join('\n');
+    const ov = document.createElement('div'); ov.className = 'evOv';
+    ov.innerHTML = `<div class="evBar"><button class="btn-ghost tap" data-evx>✕</button><b>Poin penilaian</b><button class="btn-primary tap" data-evptsave style="font-size:11px;">Simpan</button></div>
+      <div class="evWrap"><div class="evBox"><div class="evHint">Satu poin per baris. Format: <b>Nama poin | penjelasan singkat</b>. Penilaian yang sudah dikirim tidak berubah.</div>
+      <textarea id="evPtsTxt" rows="14" style="font-size:12px;">${esc(cur)}</textarea></div></div>`;
+    document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+    ov.addEventListener('click', async ev => {
+      if (ev.target.closest('[data-evx]')) return evClose();
+      if (!ev.target.closest('[data-evptsave]')) return;
+      const pts = ov.querySelector('#evPtsTxt').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const [a, ...b] = l.split('|'); return { label: a.trim(), hint: b.join('|').trim() }; }).filter(p => p.label);
+      if (!pts.length) return alert('Minimal satu poin.');
+      const { error } = await sb.from('ngd_site').upsert({ key: 'model_eval', value: { points: pts }, updated_by: currentUser.id, updated_at: new Date().toISOString() });
+      if (error) return alert(error.message); EVAL_POINTS = pts; evClose();
+    });
+  });
+
   async function loadModels(){
+    await loadEvals().catch(() => {});
     const [rq, cf, cl] = await Promise.all([
       sb.from('ngd_model_requests').select('*').order('slot_date'),
       sb.from('ngd_model_cfg').select('*').eq('id', 1).maybeSingle(),
