@@ -4841,10 +4841,12 @@ let PL = null;
 async function plLoad(){
   if (!PL_IS_JUNIOR) return;
   const t = plDay(0), b = plDay(1);
-  const [a, c] = await Promise.all([sb.rpc('ngd_plan_get', { p_d: t }), sb.rpc('ngd_plan_get', { p_d: b })]);
+  const [a, c, ma, mb] = await Promise.all([sb.rpc('ngd_plan_get', { p_d: t }), sb.rpc('ngd_plan_get', { p_d: b }), sb.rpc('ngd_model_day', { p_d: t }), sb.rpc('ngd_model_day', { p_d: b })]);
   if (a.error || c.error) return;
-  PL = { t, b, today: a.data, tomorrow: c.data }; plDraw();
+  PL = { t, b, today: a.data, tomorrow: c.data, mt: ma.data || [], mb: mb.data || [] }; plDraw();
 }
+const PL_TR = { overlay:'Overlay gel', extension:'Extension', pedicure:'Pedicure', callus:'Callus treatment' };
+const plModelLine = m => `🙋‍♀️ ${ct('Sesi model', 'Model session')} · ${esc((m.time || '').replace(':', '.'))} · ${esc(m.name)} · ${esc(PL_TR[m.treatment] || m.treatment)}`;
 function plDraw(){
   const home = document.getElementById('page-home'); if (!home || !PL) return;
   let card = document.getElementById('plCard');
@@ -4855,6 +4857,7 @@ function plDraw(){
       <button class="btn-primary tap" data-plopen="t" style="width:100%; margin-top:10px; padding:11px;">${ct('Isi rencana hari ini', "Fill in today's plan")}</button>`;
   else {
     h += `<div style="font-size:12.5px; font-weight:600; margin-top:8px;">${ct('Hari ini', 'Today')} · ${esc(plFmt(PL.t))}</div>
+      ${(PL.mt || []).map(m => `<div style="font-size:12px; margin-top:6px; background:var(--tint); border-radius:10px; padding:8px 10px;">${plModelLine(m)}${m.focus ? `<div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${ct('Fokus', 'Focus')}: ${esc(m.focus)}</div>` : ''}<div style="font-size:10.5px; color:var(--muted); margin-top:3px;">${ct('Setelah sesi, isi penilaian di tab Models.', 'After the session, fill in the evaluation in the Models tab.')}</div></div>`).join('')}
       <div data-pllist>${T.items.map((x, i) => `<label style="display:flex; gap:10px; align-items:flex-start; padding:8px 2px; border-top:1px solid var(--hairline); font-size:12.5px; cursor:pointer;"><input type="checkbox" data-pldone="${i}" ${x.done ? 'checked' : ''} style="width:20px; height:20px; accent-color:#111; flex:none;"><span><span style="font-size:10.5px; color:var(--muted);">${esc(x.cat)}</span><br>${esc(x.text)}</span></label>`).join('')}</div>
       <textarea data-plresult maxlength="1000" placeholder="${ct('Catatan hasil hari ini (opsional)', "Notes on today's results (optional)")}" style="min-height:52px; margin-top:8px; font-size:16px;">${esc(T.result || '')}</textarea>
       <div data-plmsg style="font-size:12px; color:#B0566A; margin-top:6px;"></div>
@@ -4873,7 +4876,11 @@ const plRow = (x = {}) => `<div data-plrow style="border-top:1px solid var(--hai
 function plForm(which, after){
   const d = which === 'b' ? PL.b : PL.t, cur = which === 'b' ? PL.tomorrow : PL.today;
   const sh = ciSheet(`<div class="eyebrow">${ct('Rencana harian', 'Daily plan')}</div><div class="title" style="font-size:18px; margin-top:4px;">${esc(plFmt(d))}</div>
-    <div style="font-size:11.5px; color:var(--muted); margin:4px 0 6px;">${ct('Mau ngapain aja hari itu di waktu kosong? Owner langsung dapat notifikasi.', 'What will you work on in your free time that day? The owner gets a notification.')}</div>
+    ${((which === 'b' ? PL.mb : PL.mt) || []).map(m => `<div style="background:var(--tint); border-radius:12px; padding:10px 12px; margin:8px 0 4px;">
+      <div style="font-size:12.5px; font-weight:600;">${plModelLine(m)}</div>
+      <div style="font-size:11px; color:var(--muted); margin:3px 0 6px;">${ct('Jam sesi model sudah tercatat. Tulis apa yang mau kamu pelajari di sesi ini (nanti otomatis masuk ke penilaian sesi model).', 'The model session is already on your plan. Write what you want to learn in it (it carries over to the model-session evaluation).')}</div>
+      <textarea data-plfocus="${m.id}" maxlength="1500" rows="2" placeholder="${ct('Contoh: shaping almond simetris, overlay lebih tipis di pinggir', 'E.g. symmetric almond shaping, thinner overlay at the edges')}" style="font-size:16px; min-height:52px;">${esc(m.focus || '')}</textarea></div>`).join('')}
+    <div style="font-size:11.5px; color:var(--muted); margin:8px 0 6px;">${((which === 'b' ? PL.mb : PL.mt) || []).length ? ct('Di luar sesi model, mau ngapain aja di jam kosong? Owner langsung dapat notifikasi.', 'Outside the model session, what will you work on in your free time? The owner gets a notification.') : ct('Mau ngapain aja hari itu di waktu kosong? Owner langsung dapat notifikasi.', 'What will you work on in your free time that day? The owner gets a notification.')}</div>
     <div data-plrows>${(cur ? cur.items : [{}]).map(plRow).join('')}</div>
     <button class="btn-ghost tap" data-pladd style="width:100%; margin-top:6px; font-size:12px;">+ ${ct('Tambah rencana', 'Add a plan')}</button>
     <div data-plmsg style="font-size:12px; color:#B0566A; margin-top:8px;"></div>
@@ -4905,6 +4912,9 @@ document.addEventListener('click', async e => {
     const items = [...sh.querySelectorAll('[data-plrow]')].map(r => { const text = r.querySelector('[data-pltext]').value.trim(), cat = r.querySelector('[data-plcat]').value; const old = prev.items.find(x => x.text === text && x.cat === cat); return { cat, text, done: !!(old && old.done) }; }).filter(x => x.text);
     msg.style.color = '#B0566A'; msg.textContent = '';
     if (!items.length) { msg.textContent = ct('Tulis minimal satu rencana.', 'Write at least one plan.'); return; }
+    const foc = [...sh.querySelectorAll('[data-plfocus]')];
+    if (foc.some(f => !f.value.trim())) { msg.textContent = ct('Tulis dulu fokus belajar untuk sesi model.', 'Write your learning focus for the model session first.'); return; }
+    for (const f of foc) { const fr = await sb.rpc('ngd_model_set_focus', { p_id: f.dataset.plfocus, p_text: f.value.trim() }); if (fr.error) { msg.textContent = fr.error.message; return; } }
     sv.disabled = true; const { error } = await sb.rpc('ngd_plan_save', { p_d: which === 'b' ? PL.b : PL.t, p_items: items }); sv.disabled = false;
     if (error) { msg.textContent = error.message; return; }
     msg.style.color = 'var(--text)'; msg.textContent = '✓ ' + ct('Tersimpan dan terkirim ke owner.', 'Saved and sent to the owner.');
@@ -4928,6 +4938,7 @@ if (PL_IS_JUNIOR) { setTimeout(plLoad, 1300); document.addEventListener('visibil
 async function plTeamLoad(){
   if (currentUser.role !== 'Owner') return;
   const { data, error } = await sb.rpc('ngd_plan_team', { p_d: plDay(0) }); if (error) return;
+  const MD = {}; await Promise.all([plDay(0), plDay(1)].map(async d => { const q = await sb.rpc('ngd_model_day', { p_d: d }); MD[d] = q.data || []; }));
   const home = document.getElementById('page-home'); if (!home) return;
   let card = document.getElementById('plTeamCard');
   if (!data || !data.length) { card && card.remove(); return; }
@@ -4935,6 +4946,7 @@ async function plTeamLoad(){
   const today = plDay(0);
   card.innerHTML = `<div class="eyebrow">${ct('Rencana harian tim', 'Team daily plans')}</div>` + data.map(p => `<div style="border-top:1px solid var(--hairline); margin-top:8px; padding-top:8px;">
     <div style="font-size:12.5px; font-weight:600;">${esc(p.name)} · ${p.d === today ? ct('hari ini', 'today') : ct('besok', 'tomorrow')}${p.done_at ? ` <span class="tag">${ct('dilaporkan', 'reported')} ${ciHM(p.done_at)}</span>` : ''}</div>
+    ${p.name === 'Fida' ? (MD[p.d] || []).map(m => `<div style="font-size:12px; margin-top:4px;">${plModelLine(m)}${m.focus ? ` <span style="color:var(--muted);">— ${ct('fokus', 'focus')}: ${esc(m.focus)}</span>` : ''}</div>`).join('') : ''}
     ${p.items.map(x => `<div style="font-size:12px; margin-top:4px;">${p.done_at ? (x.done ? '✓ ' : '✗ ') : '• '}<span style="color:var(--muted);">${esc(x.cat)}</span> — ${esc(x.text)}</div>`).join('')}
     ${p.result ? `<div style="font-size:11.5px; margin-top:5px; background:var(--tint); border-radius:10px; padding:7px 9px;">${esc(p.result)}</div>` : ''}</div>`).join('');
 }
@@ -5473,8 +5485,8 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
         </div>
         <div class="evBox">
           <h4>Fokus belajar hari ini</h4>
-          <div class="evHint">Apa yang mau kamu pelajari atau latih di sesi ini?</div>
-          <textarea id="evLearn" rows="3" placeholder="Contoh: rapikan shaping almond, aplikasi overlay lebih tipis di pinggir">${esc((old && old.learn) || '')}</textarea>
+          <div class="evHint">Apa yang mau kamu pelajari atau latih di sesi ini? Sudah terisi dari rencana harianmu pagi ini; boleh dirapikan.</div>
+          <textarea id="evLearn" rows="3" placeholder="Contoh: rapikan shaping almond, aplikasi overlay lebih tipis di pinggir">${esc((old && old.learn) || r.learn_focus || '')}</textarea>
         </div>
         <div class="evBox">
           <h4>Nilai diri sendiri</h4>
@@ -5520,6 +5532,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
   async function openEvalSheet(r){
     evClose();
     const e = EVALS[r.id]; if (!e) return;
+    let plan = null; { const pq = await sb.rpc('ngd_plan_team', { p_d: r.slot_date }); plan = ((pq.data || []).find(p => p.d === r.slot_date && p.name === e.staff_name)) || null; }
     let tr = null; if (e.treatment_id){ const q = await sb.from('ngd_treatments').select('treatment_date,items,total').eq('id', e.treatment_id).maybeSingle(); tr = q.data; }
     const own = e.owner_scores || {};
     const avgOf = a => { const v = a.filter(x => x !== '' && x != null && !isNaN(+x)).map(Number); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 100) / 100 : null; };
@@ -5546,6 +5559,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
             <td class="n">${isOwner ? `<input class="noprint-in" data-evo="${esc(p.label)}" inputmode="decimal" value="${esc(own[p.label] ?? '')}"><span class="printonly" style="display:none;">${esc(own[p.label] ?? '')}</span>` : esc(own[p.label] ?? '–')}</td></tr>`).join('')}
             <tr class="avg"><td>Rata-rata</td><td>${pass(finalAvg())}</td><td class="n">${e.self_avg ?? '–'}</td><td class="n" id="evOA">${e.owner_avg ?? '–'}</td></tr></tbody>
         </table>
+        ${plan && (plan.items || []).length ? `<div style="margin-top:14px;"><h5>Rencana jam lain hari itu</h5><div style="font-size:10.5px; line-height:1.6;">${plan.items.map(x => `${plan.done_at ? (x.done ? '✓' : '✗') : '•'} <span style="color:#6F6A66;">${esc(x.cat)}</span> — ${esc(x.text)}`).join('<br>')}${plan.result ? `<div style="margin-top:4px; color:#6F6A66;">Hasil: ${esc(plan.result)}</div>` : ''}</div></div>` : ''}
         <div class="ev2"><div><h5>Yang sudah baik</h5>${esc(e.went_well || '–')}</div><div><h5>Yang perlu diperbaiki</h5>${esc(e.to_improve || '–')}</div></div>
         <div style="margin-top:14px;"><h5>Catatan Gisel</h5>${isOwner ? `<textarea id="evON" rows="3" style="font-size:11px;">${esc(e.owner_note || '')}</textarea><div class="printonly" style="display:none; font-size:10.5px; white-space:pre-wrap;">${esc(e.owner_note || '')}</div>` : `<div style="font-size:10.5px; white-space:pre-wrap;">${esc(e.owner_note || '–')}</div>`}</div>
       </div>`;
