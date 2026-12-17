@@ -4574,7 +4574,7 @@ document.addEventListener('click', e => {
     <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; align-items:flex-start;"><input type="radio" name="cxk" value="none" checked style="width:auto; margin-top:2px;"><span><b style="font-size:13px;">${idl ? 'Batal saja' : 'Just cancel'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'Tidak ada DP, atau DP dikembalikan. Tidak jadi pemasukan studio / nail artist.' : 'No DP, or the DP was returned. No income for the studio or the nail artist.'}</span></span></label>
     <label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="cxk" value="dp" style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${idl ? 'Batal · DP hangus' : 'Cancelled · DP forfeited'}</b><br><span style="font-size:11px; color:var(--muted);">${idl ? 'DP dibagi 50% studio / 50% nail artist. Tidak dihitung sebagai kunjungan.' : 'The DP is split 50% studio / 50% nail artist. It does not count as a visit.'}</span>
       <input id="cxDp" type="number" inputmode="numeric" placeholder="DP Rp" value="${i.dp || 100000}" style="margin-top:8px;"></span></label>
-    <textarea id="cxNote" placeholder="${idl ? 'Catatan (opsional), mis. klien sakit' : 'Note (optional), e.g. client was sick'}" style="margin-top:10px; min-height:54px;"></textarea>
+    ${causeHtml('cx')}
     <button class="btn-primary tap" data-cx="ok" style="width:100%; margin-top:12px;">${idl ? 'Simpan' : 'Save'}</button></div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', async ev => {
@@ -4582,11 +4582,12 @@ document.addEventListener('click', e => {
     const ok = ev.target.closest('[data-cx="ok"]'); if (!ok) return;
     const k = ov.querySelector('input[name=cxk]:checked').value, dp = +ov.querySelector('#cxDp').value || 0;
     if (k === 'dp' && dp <= 0) return alert(idl ? 'Isi jumlah DP-nya.' : 'Enter the DP amount.');
+    const cause = (ov.querySelector('input[name=cxCause]:checked')||{}).value; if (!cause) return alert(idl ? 'Pilih alasannya: dari nail artist, dari klien, atau lainnya.' : 'Choose the reason: from the nail artist, from the client, or other.');
     if (!confirm(idl ? (k === 'dp' ? `Yakin? DP Rp ${rupiah(dp)} hangus, dibagi 50% studio / 50% ${i.artist}.` : 'Yakin? Treatment ini ditandai batal, DP tidak hangus.') : (k === 'dp' ? `Are you sure? The DP of Rp ${rupiah(dp)} is forfeited, split 50% studio / 50% ${i.artist}.` : 'Are you sure? This treatment is marked as cancelled, the DP is not forfeited.'))) return;
     ok.disabled = true;
-    const { data, error } = await sb.rpc('ngd_mark_treatment_cancelled', { p_client: i.cid, p_date: i.date, p_artist: i.aid, p_forfeit: k === 'dp', p_dp: k === 'dp' ? dp : 0, p_note: ov.querySelector('#cxNote').value });
+    const { data, error } = await sb.rpc('ngd_mark_treatment_cancelled', { p_client: i.cid, p_date: i.date, p_artist: i.aid, p_forfeit: k === 'dp', p_dp: k === 'dp' ? dp : 0, p_note: ov.querySelector('#cxNote').value, p_cause: cause });
     ok.disabled = false; if (error) return alert(error.message);
-    ov.remove(); loadHomeLog(); if (typeof loadTreatments === 'function') loadTreatments();
+    ov.remove(); loadHomeLog(); if (typeof loadAppts === 'function') loadAppts(); if (typeof loadTreatments === 'function') loadTreatments();
     alert(k === 'dp' ? (idl ? `Tersimpan. DP hangus Rp ${rupiah(data.dp)} sudah dibagi 50% studio / 50% nail artist.` : `Saved. The forfeited DP of Rp ${rupiah(data.dp)} is split 50% studio / 50% nail artist.`) : (idl ? 'Tersimpan. Treatment ini ditandai batal.' : 'Saved. This treatment is marked as cancelled.'));
   });
 });
