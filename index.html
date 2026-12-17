@@ -3570,7 +3570,7 @@ async function loadCancelLog(){
     : '<span class="tag">No DP</span>';
   el.innerHTML = L.length ? L.map(x => `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
     <div class="row" style="justify-content:space-between; align-items:center; gap:8px;"><b style="font-weight:600; font-size:13px;">${esc(x.client || '—')}</b><span class="tag">${esc(x.artist || '')}</span></div>
-    <div style="font-size:11px; color:var(--muted); margin-top:2px;">Booking ${new Date(x.date + 'T00:00:00').toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'})} · ${minToHM(x.start)} · cancelled ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})} by ${x.by === 'client' ? 'client' + (x.kind === 'reschedule' ? ' (to reschedule)' : '') : esc(x.by_name || 'team')}</div>
+    <div style="font-size:11px; color:var(--muted); margin-top:2px;">Booking ${new Date(x.date + 'T00:00:00').toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'})} · ${minToHM(x.start)} · cancelled ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})} by ${x.by === 'client' ? 'client' + (x.kind === 'reschedule' ? ' (to reschedule)' : '') : esc(x.by_name || 'team')}</div>${x.cause || x.note ? `<div style="font-size:11px; margin-top:2px;">${x.cause ? '<b style="font-weight:600;">' + CAUSE_L[x.cause] + '</b>' : ''}${x.cause && x.note ? ' · ' : ''}${x.note ? esc(x.note) : ''}</div>` : ''}
     ${x.reason ? `<div style="font-size:11.5px; margin-top:2px;">“${esc(x.reason)}”</div>` : ''}
     <div style="margin-top:5px;">${dpTag(x)}</div></div>`).join('')
     : `<div style="font-size:12px; color:var(--muted);">No cancellations ${cur ? 'this month' : 'in ' + mname}.</div>`;
@@ -3691,7 +3691,7 @@ function renderBkUpcoming(){
       ${bkDpChip(a)}
       ${open ? `<div class="bkx">${a.summary ? `<div>${esc(a.summary)}</div>` : ''}${a.est_min != null ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">est. Rp ${rupiah(a.est_min)}${a.est_max !== a.est_min ? '–' + rupiah(a.est_max) : ''}</div>` : ''}${a.note ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">“${esc(a.note)}”</div>` : ''}
         ${a.proof_path ? `<button class="btn-ghost tap" data-proofview="${esc(a.proof_path)}" style="width:100%; margin-top:8px; font-size:12px;">🧾 Check transfer proof</button>` : a.proof_deleted_at ? `<div style="font-size:10.5px; color:var(--muted); margin-top:6px;">🧾 Transfer proof was checked and removed on ${new Date(a.proof_deleted_at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}</div>` : a.dp_status === 'website' ? `<div style="font-size:10.5px; color:#9A6B1F; margin-top:6px;">🧾 No transfer proof was uploaded on the website. The DP was ticked by hand, so check the bank transfer.</div>` : ''}
-        ${dpStatusHtml(a)}${canManageAppt(a) ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-bkcancel="${a.id}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">Cancel booking</span></div>` : ''}</div>` : ''}
+        ${dpStatusHtml(a)}${canManageAppt(a) ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-bkresched="${a.id}" style="cursor:pointer; font-size:11px; color:var(--text); text-decoration:underline; margin-right:14px;">↻ Reschedule</span><span class="tap" data-bkcancel="${a.id}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">Cancel booking</span></div>` : ''}${bkReschedHist(a)}</div>` : ''}
     </div>`; };
   el.innerHTML = list.length ? list.map(row).join('') + '<div style="font-size:10px; color:var(--muted); text-align:center; margin-top:6px;">Tap a booking for details</div>'
     : `<div style="font-size:12px; color:var(--muted); padding:10px 0;">${BK_TAB === 'week' ? 'No bookings this week.' : 'Nothing booked after this week yet.'}</div>`;
@@ -4134,7 +4134,8 @@ document.addEventListener('click', async e => {
       <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${a.appt_date ? dayLabel(a.appt_date) + ' · ' + minToHM(a.start_min) : ''} · ${esc(a.artist_name || '')}</div>
       ${opt('dp', 'Client cancelled · DP forfeited', 'The DP is split 50% studio / 50% nail artist right away.', paid)}
       ${opt('none', 'Cancel without forfeiting the DP', 'No DP, or the DP is returned. No income for the studio or the nail artist.', !paid)}
-      <textarea id="bkcxReason" placeholder="Reason shown to the client (optional)" style="margin-top:10px; min-height:54px;"></textarea>
+      ${causeHtml('bkcx')}
+      <textarea id="bkcxReason" placeholder="Message shown to the client (optional)" style="margin-top:10px; min-height:44px;"></textarea>
       <button class="btn-primary tap" data-bkcxok style="width:100%; margin-top:12px;">Cancel booking</button></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', async ev => {
@@ -4142,14 +4143,84 @@ document.addEventListener('click', async e => {
       const ok = ev.target.closest('[data-bkcxok]'); if (!ok) return;
       const k = ov.querySelector('input[name=bkcx]:checked').value, dp = +((ov.querySelector('#bkcxDp')||{}).value) || 0;
       if (k === 'dp' && dp <= 0) return alert('Enter the DP amount.');
+      const cause = (ov.querySelector('input[name=bkcxCause]:checked')||{}).value; if (!cause) return alert('Choose the reason: from the nail artist, from the client, or other.');
       if (!confirm(`Are you sure you want to cancel ${a.client_name || 'this'} booking? ` + (k === 'dp' ? `The DP of Rp ${rupiah(dp)} is forfeited (50% studio / 50% ${a.artist_name || 'nail artist'}).` : 'The DP is not forfeited.') + ' The slot opens again.')) return;
       ok.disabled = true;
-      const { error } = await sb.rpc('ngd_team_cancel_booking', { p_id: a.id, p_reason: ov.querySelector('#bkcxReason').value }); if (error){ ok.disabled = false; return alert(error.message); }
+      const { error } = await sb.rpc('ngd_team_cancel_booking', { p_id: a.id, p_reason: ov.querySelector('#bkcxReason').value, p_cause: cause, p_note: ov.querySelector('#bkcxNote').value }); if (error){ ok.disabled = false; return alert(error.message); }
       { const r2 = await sb.rpc('ngd_dp_cx_decide', { p_appt: a.id, p_forfeit: k === 'dp', p_amount: k === 'dp' ? dp : 0, p_note: 'Client cancelled' }); if (r2.error && k === 'dp') alert('Booking cancelled, but the DP was not recorded: ' + r2.error.message); }
       ov.remove(); loadAppts(); renderBkMonth(); reloadCal();
       alert(k === 'dp' ? `Cancelled. Rp ${rupiah(Math.round(dp/2))} goes to ${a.artist_name || 'the nail artist'}, Rp ${rupiah(dp - Math.round(dp/2))} to the studio. The slot is open again.` : 'Cancelled. The DP was not forfeited. The slot is open again.');
     });
     return; }
+});
+
+// ---- reason for cancel / reschedule (team only) + reschedule
+const CAUSE_L = { artist:'From the nail artist', client:'From the client', other:'Other' };
+function causeHtml(pfx){
+  return `<div style="font-size:10.5px; color:var(--muted); margin-top:12px;">Reason (team only)</div>
+    <div class="row" style="gap:6px; margin-top:5px;">${Object.entries(CAUSE_L).map(([v, l]) => `<label style="flex:1; font-size:11.5px; font-weight:600; padding:9px 6px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:5px; align-items:center; justify-content:center;"><input type="radio" name="${pfx}Cause" value="${v}" style="width:auto; margin:0;">${l.replace('From the ', '')}</label>`).join('')}</div>
+    <textarea id="${pfx}Note" placeholder="Team note (optional) — e.g. Nayla sick, client's child sick" style="margin-top:6px; min-height:44px;"></textarea>`;
+}
+function bkReschedHist(a){
+  const h = Array.isArray(a.reschedules) ? a.reschedules : []; if (!h.length) return '';
+  return `<div style="font-size:10.5px; color:var(--muted); margin-top:8px; border-top:1px dotted var(--hairline); padding-top:6px;">` + h.map(x => `↻ Moved from ${dayLabel(x.from_date)} ${minToHM(x.from_start)} · ${CAUSE_L[x.cause] || ''} · ${x.dp === 'forfeit' ? 'DP forfeited' + (x.dp_amount ? ' Rp ' + rupiah(x.dp_amount) : '') : 'DP kept'} · by ${esc(x.by_name || 'team')} ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}${x.note ? `<br><span style="padding-left:12px;">“${esc(x.note)}”</span>` : ''}`).join('<br>') + '</div>';
+}
+document.addEventListener('click', async e => {
+  const rs = e.target.closest('[data-bkresched]'); if (!rs) return;
+  const a = APPTS.find(x => x.id === rs.dataset.bkresched) || {}; const paid = dpDone(a);
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
+  const opt = (v, t, d, on) => `<label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="rsDp" value="${v}" ${on ? 'checked' : ''} style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${t}</b><br><span style="font-size:11px; color:var(--muted);">${d}</span>${v === 'forfeit' ? `<input id="rsDpAmt" type="number" inputmode="numeric" placeholder="DP Rp" value="${a.dp_amount || 100000}" style="margin-top:8px;">` : ''}</span></label>`;
+  ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:88vh; overflow:auto;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:15px;">Reschedule · ${esc(a.client_name || 'Client')}</b><button class="btn-ghost tap" data-rsx style="padding:4px 10px;">✕</button></div>
+    <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">Now: ${a.appt_date ? dayLabel(a.appt_date) + ' · ' + minToHM(a.start_min) : ''} · ±${durLabel(a.duration_min||0)} · ${esc(a.artist_name || '')}</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:12px;">New date & time</div>
+    <div class="row" style="gap:6px; margin-top:5px;"><input id="rsDate" type="date" min="${todayISO()}" value="${a.appt_date >= todayISO() ? a.appt_date : todayISO()}" style="flex:1.2;"><input id="rsTime" type="time" step="900" value="${minToHM(a.start_min).replace('.',':')}" style="flex:1;"></div>
+    <div id="rsSlots" style="display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;"></div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:12px;">DP</div>
+    ${opt('keep', 'Keep the DP', paid ? 'The DP moves to the new date. The client does not pay again.' : 'No DP was paid yet. Nothing changes.', true)}
+    ${opt('forfeit', 'DP forfeited', 'The DP is split 50% studio / 50% nail artist right away. The new date shows "Belum DP" until the client pays a new DP.', false)}
+    ${causeHtml('rs')}
+    <button class="btn-primary tap" data-rsok style="width:100%; margin-top:12px;">Move booking</button></div>`;
+  document.body.appendChild(ov);
+  const loadSlots = async () => {
+    const d = ov.querySelector('#rsDate').value, box = ov.querySelector('#rsSlots'); if (!d) return;
+    box.innerHTML = '<span style="font-size:10.5px; color:var(--muted);">Loading open times…</span>';
+    const { data, error } = await sb.rpc('ngd_team_month', { p_artist: a.artist_id, p_month: d.slice(0,8) + '01' });
+    if (error){ box.innerHTML = ''; return; }
+    const day = (data||[]).find(x => x.date === d), free = ((day||{}).slots||[]).filter(sl => sl.open && (!sl.booked || (d === a.appt_date && sl.time === minToHM(a.start_min).replace('.',':'))));
+    box.innerHTML = free.length ? free.map(sl => `<button class="btn-ghost tap" data-rst="${sl.time}" style="font-size:11.5px; padding:5px 9px;">${sl.time.replace(':','.')}</button>`).join('') : '<span style="font-size:10.5px; color:var(--muted);">No open times this day — you can still type a time.</span>';
+  };
+  ov.querySelector('#rsDate').onchange = loadSlots; loadSlots();
+  const go = async (force) => {
+    const d = ov.querySelector('#rsDate').value, t = ov.querySelector('#rsTime').value, keep = ov.querySelector('input[name=rsDp]:checked').value === 'keep';
+    const amt = +((ov.querySelector('#rsDpAmt')||{}).value) || 0, cause = (ov.querySelector('input[name=rsCause]:checked')||{}).value;
+    const ok = ov.querySelector('[data-rsok]');
+    ok.disabled = true;
+    const { data, error } = await sb.rpc('ngd_team_reschedule', { p_id: a.id, p_date: d, p_time: t, p_keep_dp: keep, p_cause: cause, p_note: ov.querySelector('#rsNote').value, p_dp: keep ? 0 : amt, p_force: !!force });
+    ok.disabled = false;
+    if (error){
+      const m = error.message || '';
+      if (m.startsWith('CONFLICT:')){
+        const why = m.startsWith('CONFLICT:taken') ? `This time overlaps another booking${m.split(':')[2] ? ' (' + m.split(':')[2] + ')' : ''}.` : 'This time is closed in the schedule.';
+        if (confirm(why + '\n\nMove the booking there anyway?')) return go(true); return;
+      }
+      return alert(m);
+    }
+    ov.remove(); await loadAppts(); renderBkMonth(); reloadCal();
+    alert(keep ? `Moved to ${dayLabel(d)} · ${t.replace(':','.')}. The DP stays with this booking.` : `Moved to ${dayLabel(d)} · ${t.replace(':','.')}. DP Rp ${rupiah((data||{}).dp||amt)} forfeited: Rp ${rupiah(Math.round(((data||{}).dp||amt)/2))} to ${a.artist_name || 'the nail artist'}, the rest to the studio. Ask the client for a new DP.`);
+  };
+  ov.addEventListener('click', ev => {
+    if (ev.target === ov || ev.target.closest('[data-rsx]')) return ov.remove();
+    const st = ev.target.closest('[data-rst]'); if (st){ ov.querySelector('#rsTime').value = st.dataset.rst; ov.querySelectorAll('[data-rst]').forEach(b => b.className = 'btn-ghost tap'); st.className = 'btn-primary tap'; return; }
+    if (!ev.target.closest('[data-rsok]')) return;
+    const d = ov.querySelector('#rsDate').value, t = ov.querySelector('#rsTime').value;
+    if (!d || !t) return alert('Choose the new date and time.');
+    if (!ov.querySelector('input[name=rsCause]:checked')) return alert('Choose the reason: from the nail artist, from the client, or other.');
+    const keep = ov.querySelector('input[name=rsDp]:checked').value === 'keep', amt = +((ov.querySelector('#rsDpAmt')||{}).value) || 0;
+    if (!keep && amt <= 0) return alert('Enter the DP amount.');
+    if (!confirm(`Move ${a.client_name || 'this'} booking to ${dayLabel(d)} · ${t.replace(':','.')}? ` + (keep ? 'The DP is kept.' : `The DP of Rp ${rupiah(amt)} is forfeited.`))) return;
+    go(false);
+  });
 });
 
 // notifications bell
