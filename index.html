@@ -4336,6 +4336,31 @@ function drawTeamGuide(){
 drawTeamGuide();
 document.getElementById('topnav').addEventListener('click', e => { const b = e.target.closest('.navbtn'); if (b && b.dataset.key === 'knowledge') drawTeamGuide(); });
 
+// ---- reminder: team members without a profile photo get a gentle pop-up (once a day until done)
+(function photoNudge(tries){
+  const me = (typeof people !== 'undefined' && people.length) ? people.find(x => x.id === currentUser.id) : null;
+  if (!me){ if ((tries||0) < 20) setTimeout(() => photoNudge((tries||0) + 1), 1500); return; }
+  if (me.photo) return;
+  const today = new Date().toISOString().slice(0,10);
+  try { if (localStorage.getItem('ngd-photo-later') === today) return; } catch(_){}
+  const idl = currentLang === 'id', ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed; inset:0; z-index:9998; background:rgba(17,17,17,.35); display:flex; align-items:center; justify-content:center; padding:20px;';
+  ov.innerHTML = `<div style="background:var(--bg); border-radius:20px; padding:22px 18px; max-width:340px; width:100%; text-align:center;">
+    <div style="width:72px; height:72px; border-radius:50%; background:var(--tint); margin:0 auto 12px; display:flex; align-items:center; justify-content:center; font-size:30px;">📷</div>
+    <b style="font-size:15px;">${idl ? 'Pasang foto profilmu' : 'Add your profile photo'}</b>
+    <div style="font-size:12.5px; line-height:1.55; color:var(--muted); margin-top:6px;">${idl ? 'Fotomu tampil untuk klien saat booking dan di halaman tim, juga di akun klien NG Team milikmu. Pilih foto wajah yang jelas dan rapi.' : 'Clients see your photo when they book and on the team page, and it shows on your NG Team client account too. Pick a clear, neat photo of your face.'}</div>
+    <button class="btn-primary tap" data-teamphoto="${me.id}" style="width:100%; margin-top:14px;">${idl ? 'Upload foto' : 'Upload photo'}</button>
+    <button class="btn-ghost tap" data-photolater style="width:100%; margin-top:8px;">${idl ? 'Nanti saja' : 'Later'}</button></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => {
+    if (e.target.closest('[data-photolater]') || e.target === ov){ try { localStorage.setItem('ngd-photo-later', today); } catch(_){} ov.remove(); return; }
+    if (e.target.closest('[data-teamphoto]')){ // the upload itself is handled by the team photo code; close once the photo is saved
+      const wait = setInterval(() => { if (me.photo){ clearInterval(wait); ov.remove(); alert(idl ? 'Foto profil tersimpan ♡' : 'Profile photo saved ♡'); } }, 800);
+      setTimeout(() => clearInterval(wait), 180000);
+    }
+  });
+})();
+
 // notifications bell
 document.getElementById('changePwBtn').insertAdjacentHTML('beforebegin', `<button id="bellBtn" class="pill tap" style="font-size:10.5px; padding:5px 10px; margin-right:6px; position:relative;">🔔<span id="bellCount" style="display:none; position:absolute; top:-5px; right:-5px; min-width:16px; height:16px; border-radius:8px; background:#B0566A; color:#fff; font-size:9px; line-height:16px; text-align:center; padding:0 4px;"></span></button>`);
 let NOTIFS = [];
