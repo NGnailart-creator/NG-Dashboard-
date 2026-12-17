@@ -768,7 +768,7 @@ function renderKB(filter){
   });
   document.getElementById('kbResults').innerHTML = results.length ? results.map(it => `
     <div class="card">
-      <div style="font-weight:600; font-size:13.5px;">"${it.q}"</div>
+      <div style="font-weight:600; font-size:13.5px;">"${it.q}"${seenTag('knowledge', it.created_at, it.updated_at)}</div>
       <div style="font-size:12.5px; color:var(--text); margin-top:6px; line-height:1.5;">${it.a}</div>
       <div class="row" style="margin-top:8px; gap:6px;">
         ${it.tags.map(t => `<span class="tag">#${t}</span>`).join('')}
@@ -779,7 +779,7 @@ function renderKB(filter){
 function renderGuidance(){
   document.getElementById('guidanceResults').innerHTML = GUIDANCE_ITEMS.length ? GUIDANCE_ITEMS.map(g => `
     <div class="card">
-      <div style="font-weight:600; font-size:13.5px;">${g.title}</div>
+      <div style="font-weight:600; font-size:13.5px;">${g.title}${seenTag('knowledge', g.created_at, g.updated_at)}</div>
       <div style="font-size:12.5px; color:var(--text); margin-top:6px; line-height:1.5;">${g.content}</div>
     </div>`).join('') : `<div class="card"><div style="font-size:12.5px; color:var(--muted);">No guidance entries yet.</div></div>`;
 }
@@ -1011,7 +1011,7 @@ function renderMaterials(){
   document.getElementById('matTabs').innerHTML = tabList.map(k => `<button class="pill tap" data-mattab="${k}" style="font-size:10.5px; padding:5px 10px; ${MAT_TAB===k?'background:var(--text); color:var(--bg); border-color:var(--text);':''}">${k==='everything'?'Everything':MAT_AUD[k]} · ${count(k)}</button>`).join('');
   const list = MATERIALS.filter(m => MAT_TAB === 'everything' || m.audience === MAT_TAB);
   document.getElementById('matList').innerHTML = list.length ? list.map(m => `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
-    <div class="row" style="justify-content:space-between; gap:8px; align-items:flex-start;"><div style="flex:1;"><div style="font-size:13px; font-weight:600;">📄 ${esc(m.title)}</div>
+    <div class="row" style="justify-content:space-between; gap:8px; align-items:flex-start;"><div style="flex:1;"><div style="font-size:13px; font-weight:600;">📄 ${esc(m.title)}${m.created_by === currentUser.id ? '' : seenTag('knowledge', m.created_at, m.updated_at, m.update_note)}</div>
       ${m.description ? `<div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${esc(m.description)}</div>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:3px;">${esc(m.created_by_name||'')} · ${new Date(m.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}${m.size_bytes ? ' · ' + fmtSize(m.size_bytes) : ''}</div></div>
       <span class="tag" style="white-space:nowrap;">${MAT_AUD[m.audience]}</span></div>
@@ -1146,7 +1146,7 @@ function renderChitchat(){
   document.getElementById('chitResults').innerHTML = CHITCHAT_POSTS.length ? CHITCHAT_POSTS.map(p => `
     <div class="card">
       <div class="row" style="justify-content:space-between;">
-        <div class="row">${teamAvatar(p.author, 26)}<span style="font-size:12.5px;"><b>${p.author}</b> — ${new Date(p.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>
+        <div class="row">${teamAvatar(p.author, 26)}<span style="font-size:12.5px;"><b>${p.author}</b> — ${new Date(p.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${p.author === currentUser.name ? '' : seenTag('chitchat', p.created_at)}</span></div>
         ${currentUser.role==='Owner' ? `<span class="tap" data-delchit="${p.id}" style="font-size:14px; color:var(--muted); cursor:pointer;" title="Delete">🗑️</span>` : ''}
       </div>
       <div style="font-size:13px; margin-top:6px;">${p.content}</div>
@@ -1188,7 +1188,7 @@ async function loadGirlTalk(){
   const teamQ = (t.data||[]).slice(), canDel = id => currentUser.role==='Owner' || id===me;
   const feed = (w.data||[]).map(n => {
     if (n.team){ const row = teamQ.shift() || {}; return `<div class="card" style="background:#111; color:#FFF7EF; border-color:#111;">
-      <div class="row" style="justify-content:space-between; align-items:center;"><span class="row" style="gap:8px; font-size:11.5px; opacity:.85;">${teamAvatar(n.name, 24)}<span><b>${esc(n.name)}</b> · NG team · ${esc(row.created_at ? when(row.created_at) : n.date)}</span></span>
+      <div class="row" style="justify-content:space-between; align-items:center;"><span class="row" style="gap:8px; font-size:11.5px; opacity:.85;">${teamAvatar(n.name, 24)}<span><b>${esc(n.name)}</b> · NG team · ${esc(row.created_at ? when(row.created_at) : n.date)}${row.staff_id && row.staff_id !== me ? seenTag('chitchat', row.created_at) : ''}</span></span>
       ${row.id && canDel(row.staff_id) ? `<span class="tap" data-delgirl="${row.id}" style="cursor:pointer; font-size:13px;" title="Delete">🗑️</span>` : ''}</div>
       <div style="font-size:13px; margin-top:6px; font-style:italic;">${esc(n.body)}</div></div>`; }
     return `<div class="card"><div style="font-size:11px; color:var(--muted);">${esc(n.name)}${n.to ? ' → ' + esc(n.to) : ''} · ${esc(n.date)}</div><div style="font-size:13px; margin-top:4px; font-style:italic;">${esc(n.body)}</div>${n.reply ? `<div style="font-size:11.5px; margin-top:6px; padding-left:10px; border-left:2px solid var(--hairline); color:var(--muted);"><b>${esc(n.reply.author||'NG')}</b>: ${esc(n.reply.body)}</div>` : ''}</div>`;
@@ -1555,10 +1555,10 @@ showPage('home');
   });
   renderCalGrid(); showCalDay();
 
-  KB_ITEMS = (kbRes.data||[]).map(r => ({id:r.id, q:r.question, a:r.answer, tags:r.tags||[]}));
+  KB_ITEMS = (kbRes.data||[]).map(r => ({id:r.id, q:r.question, a:r.answer, tags:r.tags||[], created_at:r.created_at, updated_at:r.updated_at}));
   renderTagIndex(); renderKB('');
 
-  GUIDANCE_ITEMS = (guidanceRes.data||[]).map(r => ({id:r.id, title:r.title, content:r.content}));
+  GUIDANCE_ITEMS = (guidanceRes.data||[]).map(r => ({id:r.id, title:r.title, content:r.content, created_at:r.created_at, updated_at:r.updated_at}));
   renderGuidance();
 
   CHITCHAT_POSTS = chitRes.data || [];
@@ -4222,6 +4222,76 @@ document.addEventListener('click', async e => {
     go(false);
   });
 });
+
+// ---- "what's new": number badges on the menu, NEW / UPDATED tags, and app-update notes
+// Each person's "last opened" time is saved per page (ngd_seen), so tags show once and are gone on the next visit.
+// Add a line to APP_UPDATES whenever the dashboard gets a new feature (shown for 30 days, once per person).
+var APP_UPDATES = [
+  { id:'2026-12-17-resched', date:'2026-12-17', page:'calendar', title:'Reschedule a booking',
+    text:'Open a booking under Bookings and tap ↻ Reschedule to move it to a new date. The client does not need to book or pay a new DP. Choose whether the DP is kept or forfeited, and pick the reason (nail artist, client or other) with a team note. Cancelling now asks for the reason too.' },
+  { id:'2026-12-17-badges', date:'2026-12-17', page:'chitchat', title:'New-item badges',
+    text:'A number on Chit-chat and Knowledge shows how many things are new since you last opened them. New items get a small NEW tag and changed files get UPDATED. The tags disappear once you have seen them.' },
+];
+var UNSEEN = { seen:{}, upd:{}, chitchat:0, knowledge:0 }, VISIT_SINCE = {}, UPD_SHOWN = {};
+function seenTag(page, created, updated, note){
+  const since = VISIT_SINCE[page]; if (!since) return '';
+  const st = 'display:inline-block; vertical-align:middle; margin-left:6px; font-family:Montserrat,sans-serif; font-size:8.5px; font-weight:700; letter-spacing:.08em; padding:2px 6px; border-radius:6px; color:#fff;';
+  if (created && created > since) return `<span style="${st} background:#B0566A;">NEW</span>`;
+  if (updated && updated > since) return `<span style="${st} background:#9A6B1F;">UPDATED${note ? ' · ' + esc(note) : ''}</span>`;
+  return '';
+}
+const updOpen = () => APP_UPDATES.filter(u => !(UNSEEN.upd||{})[u.id] && (Date.now() - new Date(u.date + 'T00:00:00')) < 30 * 864e5 && (!u.roles || u.roles.includes(currentUser.role)));
+function paintBadges(){
+  document.querySelectorAll('.navbtn').forEach(b => {
+    const k = b.dataset.key, n = +(UNSEEN[k] || 0), hasUpd = updOpen().some(u => u.page === k);
+    let el = b.querySelector('.seenbadge');
+    if (!n && !hasUpd){ if (el) el.remove(); return; }
+    if (!el){ b.style.position = 'relative'; b.insertAdjacentHTML('beforeend', '<span class="seenbadge" style="position:absolute; top:1px; right:2px; min-width:16px; height:16px; border-radius:8px; background:#B0566A; color:#fff; font-size:9px; font-weight:700; line-height:16px; text-align:center; padding:0 4px; font-family:Montserrat,sans-serif; pointer-events:none;"></span>'); el = b.querySelector('.seenbadge'); }
+    el.textContent = n ? (n > 99 ? '99+' : String(n)) : 'NEW';
+  });
+}
+async function loadUnseen(){
+  const { data, error } = await sb.rpc('ngd_unseen'); if (error || !data) return;
+  UNSEEN = { seen:{}, upd:{}, ...data };
+  for (const k of ['chitchat','knowledge']) if (!VISIT_SINCE[k]) VISIT_SINCE[k] = (UNSEEN.seen||{})[k];
+  paintBadges();
+  const cur = (document.querySelector('.navbtn.active') || {}).dataset; if (cur && cur.key) onPageSeen(cur.key, true);
+}
+function redrawSeen(k){
+  if (k === 'chitchat'){ renderChitchat(); if (window.loadGirlTalk) loadGirlTalk(); }
+  if (k === 'knowledge'){ renderKB((document.getElementById('kbSearch')||{}).value || ''); renderGuidance(); renderMaterials(); }
+}
+function showUpdNotes(k){
+  const page = document.getElementById('page-' + k); if (!page) return;
+  const list = updOpen().filter(u => u.page === k).concat(UPD_SHOWN[k] || []);
+  const ids = [...new Set(list.map(u => u.id))], items = ids.map(id => APP_UPDATES.find(u => u.id === id));
+  page.querySelector('.updnote')?.remove();
+  if (!items.length) return;
+  page.insertAdjacentHTML('afterbegin', `<div class="card updnote" style="border:1px solid #B0566A;">
+    <div class="eyebrow" style="color:#B0566A;">✦ New in the dashboard</div>
+    ${items.map(u => `<div style="margin-top:6px;"><b style="font-size:13px;">${esc(u.title)}</b><div style="font-size:12px; line-height:1.5; margin-top:2px;">${esc(u.text)}</div></div>`).join('')}
+    <div style="font-size:10px; color:var(--muted); margin-top:8px;">This note disappears the next time you open this page.</div></div>`);
+  UPD_SHOWN[k] = items;
+}
+async function onPageSeen(k, quiet){
+  const newUpd = updOpen().filter(u => u.page === k);
+  if (newUpd.length){ UPD_SHOWN[k] = newUpd; for (const u of newUpd){ UNSEEN.upd[u.id] = new Date().toISOString(); sb.rpc('ngd_mark_seen', { p_page: 'upd:' + u.id }); } }
+  if (k in VISIT_SINCE && (UNSEEN[k] > 0 || !quiet)){
+    VISIT_SINCE[k] = (UNSEEN.seen||{})[k] || VISIT_SINCE[k];
+    UNSEEN[k] = 0; const now = new Date().toISOString(); UNSEEN.seen[k] = now;
+    sb.rpc('ngd_mark_seen', { p_page: k }); redrawSeen(k);
+  }
+  if (!quiet || newUpd.length) showUpdNotes(k);
+  paintBadges();
+}
+document.getElementById('topnav').addEventListener('click', e => {
+  const b = e.target.closest('.navbtn'); if (!b) return;
+  // leaving a page: its notes and tags are done
+  for (const k of Object.keys(UPD_SHOWN)) if (k !== b.dataset.key){ delete UPD_SHOWN[k]; document.querySelector('#page-' + k + ' .updnote')?.remove(); }
+  onPageSeen(b.dataset.key);
+});
+loadUnseen(); setInterval(() => { if (document.visibilityState === 'visible') loadUnseen(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadUnseen(); });
 
 // notifications bell
 document.getElementById('changePwBtn').insertAdjacentHTML('beforebegin', `<button id="bellBtn" class="pill tap" style="font-size:10.5px; padding:5px 10px; margin-right:6px; position:relative;">🔔<span id="bellCount" style="display:none; position:absolute; top:-5px; right:-5px; min-width:16px; height:16px; border-radius:8px; background:#B0566A; color:#fff; font-size:9px; line-height:16px; text-align:center; padding:0 4px;"></span></button>`);
