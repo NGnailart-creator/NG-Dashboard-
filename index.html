@@ -3584,7 +3584,7 @@ document.addEventListener('click', e => {
   loadCancelLog();
 });
 async function loadAppts(){
-  const { data } = await sb.from('ngd_appointments').select('*').gte('appt_date', todayISO()).order('appt_date').order('start_min');
+  const { data } = await sb.from('ngd_appointments').select('*').gte('appt_date', todayISO()).eq('draft', false).order('appt_date').order('start_min');
   const now = new Date();
   APPTS = (data||[]).map(a => (a.status === 'awaiting_dp' && a.hold_until && new Date(a.hold_until) <= now) ? {...a, status:'expired'} : a);
   loadWaitlist(); loadCancelLog();
@@ -4235,7 +4235,7 @@ var APP_UPDATES = [
   { id:'2026-12-17-badges', date:'2026-12-17', page:'chitchat', title:'New-item badges',
     text:'A number on Chit-chat and Knowledge shows how many things are new since you last opened them. New items get a small NEW tag and changed files get UPDATED. The tags disappear once you have seen them.' },
   { id:'2026-12-17-hold10', date:'2026-12-17', page:'calendar', title:'Website bookings: 10 minutes to pay the DP',
-    text:'Clients who book on the website now have 10 minutes to transfer the DP and upload the proof. During those 10 minutes the time is held for them and other clients see "being booked" with a countdown. If they don\u2019t finish, the booking expires and the time opens again. Instagram DM bookings keep the 12-hour rule.' },
+    text:'Clients who book on the website now have 10 minutes from the moment they tap a time to finish the booking, transfer the DP and upload the proof. During those 10 minutes the time is held for them and other clients see "being booked" with a countdown. If they don\u2019t finish, the booking expires and the time opens again. Instagram DM bookings keep the 12-hour rule.' },
   { id:'2026-12-17-guide', date:'2026-12-17', page:'knowledge', title:'A short guide to the dashboard',
     text:'At the top of Knowledge there is now "How the dashboard works": one short topic for each part (Home, Bookings, Treatments, Clients, Evaluasi, what\u2019s new). Tap a topic to open it. Clients have a similar guide on the website menu: "How this website works".' },
   { id:'2026-12-17-repair', date:'2026-12-17', page:'calendar', title:'Nail repair is now per nail',
