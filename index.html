@@ -716,6 +716,7 @@ document.getElementById('calWhoFilter').onchange = e => { calWho = e.target.valu
 // ---------- KNOWLEDGE BASE ----------
 pages.insertAdjacentHTML('beforeend', `
 <div class="pagesec section-hidden" id="page-knowledge">
+  <div class="card" id="guideCard"></div>
   <div class="card" id="matCard">
     <div class="eyebrow">Materials</div>
     <div class="title">📄 PDF library</div>
@@ -4231,6 +4232,8 @@ var APP_UPDATES = [
     text:'Open a booking under Bookings and tap ↻ Reschedule to move it to a new date. The client does not need to book or pay a new DP. Choose whether the DP is kept or forfeited, and pick the reason (nail artist, client or other) with a team note. Cancelling now asks for the reason too.' },
   { id:'2026-12-17-badges', date:'2026-12-17', page:'chitchat', title:'New-item badges',
     text:'A number on Chit-chat and Knowledge shows how many things are new since you last opened them. New items get a small NEW tag and changed files get UPDATED. The tags disappear once you have seen them.' },
+  { id:'2026-12-17-guide', date:'2026-12-17', page:'knowledge', title:'A short guide to the dashboard',
+    text:'At the top of Knowledge there is now "How the dashboard works": one short topic for each part (Home, Bookings, Treatments, Clients, Evaluasi, what\u2019s new). Tap a topic to open it. Clients have a similar guide on the website menu: "How this website works".' },
   { id:'2026-12-17-repair', date:'2026-12-17', page:'calendar', title:'Nail repair is now per nail',
     text:'Nail repair now counts per nail: the time and price you set are for ONE nail. When a repair is booked, the number of nails (1–10) is chosen and the time and estimate add up automatically, on the website too. Please check your own repair time now: open Evaluasi, tap "Cek / ubah durasi treatment saya" and enter how many minutes ONE nail takes you. Price: Rp 5.000 per nail (Gisel Rp 15.000).' },
 ];
@@ -4294,6 +4297,42 @@ document.getElementById('topnav').addEventListener('click', e => {
 });
 loadUnseen(); setInterval(() => { if (document.visibilityState === 'visible') loadUnseen(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadUnseen(); });
+
+// ---------- Team guide: how the dashboard works (short, per role) ----------
+const TEAM_GUIDE = [
+  { k:'home', who:'all', en:['Home','Your day at a glance'], id:['Home','Ringkasan harimu'],
+    b:{ en:['Check in when you arrive (opens 1 hour before your client, closes 5 minutes before).','See what still needs doing today.','Treatment didn\u2019t happen? Tap "Treatment cancelled?" and choose the reason.'],
+        id:['Check-in saat datang (buka 1 jam sebelum klien, tutup 5 menit sebelumnya).','Lihat apa yang masih harus dikerjakan hari ini.','Treatment tidak jadi? Ketuk "Treatment batal?" dan pilih alasannya.'] } },
+  { k:'book', who:'all', en:['Bookings','Schedule, DP, reschedule, cancel'], id:['Bookings','Jadwal, DP, reschedule, cancel'],
+    b:{ en:['Booking requests: check the DP, then approve.','+ Add booking for clients who book by DM.','Tap a booking → ↻ Reschedule to move it (keep or forfeit the DP) or Cancel booking. Always choose the reason.','Tap times in the month view to open or close them.'],
+        id:['Booking requests: cek DP, lalu approve.','+ Add booking untuk klien yang booking lewat DM.','Ketuk booking → ↻ Reschedule untuk pindah jadwal (DP tetap atau hangus) atau Cancel booking. Selalu pilih alasannya.','Ketuk jam di tampilan bulan untuk membuka atau menutupnya.'] } },
+  { k:'treat', who:'all', en:['Treatments','Log the price and photos'], id:['Treatments','Catat harga dan foto'],
+    b:{ en:['Log each treatment with its price parts and photos.','Deadline: 15 minutes before your next client, or by 20:00 for the last client.','Send the client their Today\u2019s Set (photos stay 7 days).'],
+        id:['Catat setiap treatment dengan rincian harga dan foto.','Batas waktu: 15 menit sebelum klien berikutnya, atau jam 20.00 untuk klien terakhir.','Kirim Today\u2019s Set ke klien (foto tersimpan 7 hari).'] } },
+  { k:'clients', who:'all', en:['Clients','Add clients and website logins'], id:['Clients','Tambah klien dan login website'],
+    b:{ en:['+ Add client, tick "also create website login" to get a welcome card.','Pressing 💌 Welcome card again makes a NEW code; the old one stops working.','Notes and allergies stay team-only.'],
+        id:['+ Add client, centang "also create website login" untuk dapat welcome card.','Menekan 💌 Welcome card lagi membuat kode BARU; kode lama tidak berlaku.','Catatan dan alergi hanya untuk tim.'] } },
+  { k:'eval', who:'all', en:['Evaluasi','Evaluations, durations, letter box'], id:['Evaluasi','Evaluasi, durasi, kotak surat'],
+    b:{ en:['Fill in your weekly and monthly evaluation when it pops up.','"Cek / ubah durasi treatment saya": your own times for each treatment. Nail repair is per nail.','Letter box: send Gisel a suggestion privately.'],
+        id:['Isi evaluasi mingguan dan bulanan saat muncul.','"Cek / ubah durasi treatment saya": waktu kamu sendiri untuk setiap treatment. Nail repair dihitung per kuku.','Kotak surat: kirim saran ke Gisel secara pribadi.'] } },
+  { k:'news', who:'all', en:['What\u2019s new','Bell, badges, NEW tags'], id:['Yang baru','Bell, angka, label NEW'],
+    b:{ en:['🔔 Bell: your notifications.','A number on Chit-chat or Knowledge means something new since you last looked.','NEW / UPDATED tags and "New in the dashboard" notes disappear once you\u2019ve seen them.'],
+        id:['🔔 Bell: notifikasimu.','Angka di Chit-chat atau Knowledge berarti ada yang baru sejak terakhir kamu buka.','Label NEW / UPDATED dan catatan "New in the dashboard" hilang setelah kamu lihat.'] } },
+  { k:'admin', who:'boss', en:['Admin & owner','Money, activity, website'], id:['Admin & owner','Keuangan, aktivitas, website'],
+    b:{ en:['Money: income and commission per nail artist.','Activity: every change, who and when.','Cancelled bookings with a paid DP: decide forfeited or not.'],
+        id:['Money: pemasukan dan komisi per nail artist.','Activity: semua perubahan, siapa dan kapan.','Booking batal dengan DP sudah dibayar: putuskan hangus atau tidak.'] } },
+];
+function drawTeamGuide(){
+  const el = document.getElementById('guideCard'); if (!el) return;
+  const idl = currentLang === 'id', boss = isOwnerOrAdmin;
+  const list = TEAM_GUIDE.filter(t => t.who === 'all' || boss);
+  el.innerHTML = `<div class="eyebrow">${idl ? 'Panduan' : 'Guide'}</div><div class="title">📘 ${idl ? 'Cara pakai dashboard' : 'How the dashboard works'}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">${idl ? 'Ketuk satu topik untuk membuka.' : 'Tap a topic to open it.'}</div>`
+    + list.map(t => { const [h, sub] = idl ? t.id : t.en; return `<details style="border-top:1px solid var(--hairline); padding:9px 0;"><summary class="tap" style="cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:8px;"><span><b style="font-size:13px; font-weight:600;">${h}</b><br><span style="font-size:11px; color:var(--muted);">${sub}</span></span><span style="color:var(--muted);">›</span></summary>
+      <ul style="margin:8px 0 2px; padding-left:18px; font-size:12px; line-height:1.55;">${t.b[idl ? 'id' : 'en'].map(x => `<li style="margin-bottom:4px;">${esc(x)}</li>`).join('')}</ul></details>`; }).join('');
+}
+drawTeamGuide();
+document.getElementById('topnav').addEventListener('click', e => { const b = e.target.closest('.navbtn'); if (b && b.dataset.key === 'knowledge') drawTeamGuide(); });
 
 // notifications bell
 document.getElementById('changePwBtn').insertAdjacentHTML('beforebegin', `<button id="bellBtn" class="pill tap" style="font-size:10.5px; padding:5px 10px; margin-right:6px; position:relative;">🔔<span id="bellCount" style="display:none; position:absolute; top:-5px; right:-5px; min-width:16px; height:16px; border-radius:8px; background:#B0566A; color:#fff; font-size:9px; line-height:16px; text-align:center; padding:0 4px;"></span></button>`);
