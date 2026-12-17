@@ -3775,7 +3775,7 @@ function bookAddFormHtml(){
     <div class="row" style="gap:6px;"><input id="bkfDate" type="date" value="${todayISO()}" style="flex:1.2;" /><input id="bkfTime" type="time" step="900" value="08:00" style="flex:1;" /></div>
     <div style="font-size:10.5px; color:var(--muted);">Services · duration is added up automatically</div>
     ${[['base','Treatment'],['removal','Removal'],['design','Design']].map(([g, gl]) => { const list = svcs.filter(s => (s.group||'base') === g); if (!list.length) return '';
-      return `<div><div style="font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:2px 0 4px;">${gl}</div><div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">${list.map(s => `<label style="font-size:10.5px; line-height:1.25; padding:6px 7px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:5px; align-items:flex-start;"><input type="checkbox" class="bkfSvc" value="${s.key}" style="width:auto; margin:1px 0 0;"><span>${esc(s.en)}<span style="color:var(--muted);"> · ${s.min[tier]}m</span></span></label>`).join('')}</div></div>`; }).join('')}
+      return `<div><div style="font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:2px 0 4px;">${gl}</div><div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">${list.map(s => `<label style="font-size:10.5px; line-height:1.25; padding:6px 7px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:5px; align-items:flex-start;"><input type="checkbox" class="bkfSvc" value="${s.key}" style="width:auto; margin:1px 0 0;"><span>${esc(s.en)}<span style="color:var(--muted);"> · ${s.min[tier]}m</span>${s.per_nail ? `<br><span style="color:var(--muted);">Nails</span> <input type="number" class="bkfNails" data-key="${s.key}" min="1" max="10" value="1" style="width:52px; padding:3px 6px; font-size:11px; display:inline-block;">` : ''}</span></label>`).join('')}</div></div>`; }).join('')}
     <div style="font-size:10.5px; color:var(--muted);">DP status</div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
       <label style="font-size:11.5px; font-weight:600; padding:9px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:6px; align-items:center;"><input type="radio" name="bkfDp" value="ig" style="width:auto; margin:0;">DP via IG</label>
@@ -4094,7 +4094,7 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'bkAddBtn'){ const box = document.getElementById('bkAddForm'); if (box.innerHTML){ box.innerHTML = ''; window._bkFromSlot = false; e.target.textContent = '+ Add booking for a client'; return; } return openBookingForm(null); }
   if (e.target.id === 'bkfSave'){
     const p = { p_client: document.getElementById('bkfClient').value || null, p_artist: document.getElementById('bkSchArtist').value, p_date: document.getElementById('bkfDate').value,
-      p_time: document.getElementById('bkfTime').value, p_services: [...document.querySelectorAll('.bkfSvc:checked')].map(x => x.value), p_note: document.getElementById('bkfNote').value.trim() || null, p_force: false };
+      p_time: document.getElementById('bkfTime').value, p_services: [...document.querySelectorAll('.bkfSvc:checked')].map(x => { const n = document.querySelector(`.bkfNails[data-key="${x.value}"]`); return n ? x.value + '*' + Math.min(10, Math.max(1, +n.value || 1)) : x.value; }), p_note: document.getElementById('bkfNote').value.trim() || null, p_force: false };
     if (!p.p_client) return alert('Choose a client.');
     const dpSel = (document.querySelector('input[name="bkfDp"]:checked') || {}).value;
     if (!dpSel) return alert('Choose the DP status (DP via IG, Belum DP, DP via website or DP paid personally).');
@@ -4231,6 +4231,8 @@ var APP_UPDATES = [
     text:'Open a booking under Bookings and tap ↻ Reschedule to move it to a new date. The client does not need to book or pay a new DP. Choose whether the DP is kept or forfeited, and pick the reason (nail artist, client or other) with a team note. Cancelling now asks for the reason too.' },
   { id:'2026-12-17-badges', date:'2026-12-17', page:'chitchat', title:'New-item badges',
     text:'A number on Chit-chat and Knowledge shows how many things are new since you last opened them. New items get a small NEW tag and changed files get UPDATED. The tags disappear once you have seen them.' },
+  { id:'2026-12-17-repair', date:'2026-12-17', page:'calendar', title:'Nail repair is now per nail',
+    text:'The nail repair time and price now count per nail. Gisel: 10 minutes and Rp 15.000 per nail. Nayla & Fida: Rp 5.000 per nail; Nayla 20 minutes per nail. When you book a repair, enter how many nails (1–10) and the time and estimate add up automatically. Clients choose the number of nails on the website too.' },
 ];
 var UNSEEN = { seen:{}, upd:{}, chitchat:0, knowledge:0 }, VISIT_SINCE = {}, UPD_SHOWN = {};
 function seenTag(page, created, updated, note){
