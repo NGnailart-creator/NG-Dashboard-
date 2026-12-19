@@ -4582,12 +4582,12 @@ async function loadHomeLog(){
     const all = isOwnerOrAdmin;
     let qa = sb.from('ngd_appointments').select('client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
     let qo = sb.from('ngd_schedule_overrides').select('client_id,artist_id,odate,omin,label').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
-    const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
+    const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
     if (!all){ qa = qa.eq('artist_id', currentUser.id); qo = qo.eq('artist_id', currentUser.id); }
     const [ra, ro, rt] = await Promise.all([qa, qo, qt]);
     const trByKey = new Map((rt.data||[]).map(x => [x.client_id + '|' + x.treatment_date, x.id]));
     const trIds = [...trByKey.values()];
-    const sent = new Set();
+    const sent = new Set((rt.data||[]).filter(x => x.photos_skip).map(x => x.id)); // photo reminder removed by owner/admin
     if (trIds.length){ const rs = await sb.from('ngd_sets').select('treatment_id').in('treatment_id', trIds).not('sent_at','is',null); (rs.data||[]).forEach(x => sent.add(x.treatment_id)); }
     const seen = new Set(), items = [];
     for (const a of ra.data||[]){ if (!a.client_id) continue; const k = a.client_id + '|' + a.appt_date; if (seen.has(k)) continue; seen.add(k);
@@ -4630,9 +4630,16 @@ async function loadHomeLog(){
       return `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
       <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(i.name)}</b>${tag}</div>
       <div style="font-size:11px; color:var(--muted); margin-top:2px;">${all && i.artist ? esc(i.artist) + ' · ' : ''}${esc(missing)}${past ? ` · ${fmtD(i.date)}` : ''}</div>
-      ${msg}${btn}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
+      ${msg}${btn}${i.need === 'photo' && isOwnerOrAdmin ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeskip="${i.tr}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Hapus dari daftar (tanpa foto)' : 'Remove from list (no photos)'}</span></div>` : ''}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
   } finally { HOME_LOG_BUSY = false; }
 }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-homeskip]'); if (!b) return;
+  const idl = currentLang === 'id';
+  if (!confirm(idl ? 'Hapus pengingat foto untuk treatment ini? Harganya tetap tersimpan.' : 'Remove the photo reminder for this treatment? The price stays saved.')) return;
+  const { error } = await sb.rpc('ngd_treatment_skip_photos', { p_id: b.dataset.homeskip }); if (error) return alert(error.message);
+  loadHomeLog();
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-homecxl]'); if (!b) return;
   const i = (window.HOME_TODO||[])[+b.dataset.homecxl]; if (!i) return;
