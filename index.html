@@ -84,7 +84,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261221203727';
+(function(){ var B='20261222104247';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4175,9 +4175,8 @@ function bkReschedHist(a){
   const h = Array.isArray(a.reschedules) ? a.reschedules : []; if (!h.length) return '';
   return `<div style="font-size:10.5px; color:var(--muted); margin-top:8px; border-top:1px dotted var(--hairline); padding-top:6px;">` + h.map(x => `↻ Moved from ${dayLabel(x.from_date)} ${minToHM(x.from_start)} · ${CAUSE_L[x.cause] || ''} · ${x.dp === 'forfeit' ? 'DP forfeited' + (x.dp_amount ? ' Rp ' + rupiah(x.dp_amount) : '') : 'DP kept'} · by ${esc(x.by_name || 'team')} ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}${x.note ? `<br><span style="padding-left:12px;">“${esc(x.note)}”</span>` : ''}`).join('<br>') + '</div>';
 }
-document.addEventListener('click', async e => {
-  const rs = e.target.closest('[data-bkresched]'); if (!rs) return;
-  const a = APPTS.find(x => x.id === rs.dataset.bkresched) || {}; const paid = dpDone(a);
+document.addEventListener('click', e => { const rs = e.target.closest('[data-bkresched]'); if (!rs) return; openResched(APPTS.find(x => x.id === rs.dataset.bkresched) || {}); });
+function openResched(a){ const paid = a.slot ? true : dpDone(a);
   const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
   const opt = (v, t, d, on) => `<label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:11px 12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="rsDp" value="${v}" ${on ? 'checked' : ''} style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${t}</b><br><span style="font-size:11px; color:var(--muted);">${d}</span>${v === 'forfeit' ? `<input id="rsDpAmt" type="number" inputmode="numeric" placeholder="DP Rp" value="${a.dp_amount || 100000}" style="margin-top:8px;">` : ''}</span></label>`;
   ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:88vh; overflow:auto;">
@@ -4206,7 +4205,8 @@ document.addEventListener('click', async e => {
     const amt = +((ov.querySelector('#rsDpAmt')||{}).value) || 0, cause = (ov.querySelector('input[name=rsCause]:checked')||{}).value;
     const ok = ov.querySelector('[data-rsok]');
     ok.disabled = true;
-    const { data, error } = await sb.rpc('ngd_team_reschedule', { p_id: a.id, p_date: d, p_time: t, p_keep_dp: keep, p_cause: cause, p_note: ov.querySelector('#rsNote').value, p_dp: keep ? 0 : amt, p_force: !!force });
+    const args = { p_date: d, p_time: t, p_keep_dp: keep, p_cause: cause, p_note: ov.querySelector('#rsNote').value, p_dp: keep ? 0 : amt, p_force: !!force };
+    const { data, error } = a.slot ? await sb.rpc('ngd_team_reschedule_slot', { p_override: a.slot, ...args }) : await sb.rpc('ngd_team_reschedule', { p_id: a.id, ...args });
     ok.disabled = false;
     if (error){
       const m = error.message || '';
@@ -4216,7 +4216,7 @@ document.addEventListener('click', async e => {
       }
       return alert(m);
     }
-    ov.remove(); await loadAppts(); renderBkMonth(); reloadCal();
+    ov.remove(); HOME_LOG_BUSY = false; loadHomeLog(); await loadAppts(); renderBkMonth(); reloadCal();
     alert(keep ? `Moved to ${dayLabel(d)} · ${t.replace(':','.')}. The DP stays with this booking.` : `Moved to ${dayLabel(d)} · ${t.replace(':','.')}. DP Rp ${rupiah((data||{}).dp||amt)} forfeited: Rp ${rupiah(Math.round(((data||{}).dp||amt)/2))} to ${a.artist_name || 'the nail artist'}, the rest to the studio. Ask the client for a new DP.`);
   };
   ov.addEventListener('click', ev => {
@@ -4231,7 +4231,7 @@ document.addEventListener('click', async e => {
     if (!confirm(`Move ${a.client_name || 'this'} booking to ${dayLabel(d)} · ${t.replace(':','.')}? ` + (keep ? 'The DP is kept.' : `The DP of Rp ${rupiah(amt)} is forfeited.`))) return;
     go(false);
   });
-});
+}
 
 // ---- "what's new": number badges on the menu, NEW / UPDATED tags, and app-update notes
 // Each person's "last opened" time is saved per page (ngd_seen), so tags show once and are gone on the next visit.
@@ -4587,8 +4587,8 @@ async function loadHomeLog(){
     const from = dayISO(14);
     const nowMin = new Date().getHours()*60 + new Date().getMinutes();
     const all = isOwnerOrAdmin;
-    let qa = sb.from('ngd_appointments').select('client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
-    let qo = sb.from('ngd_schedule_overrides').select('client_id,artist_id,odate,omin,label').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
+    let qa = sb.from('ngd_appointments').select('id,client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
+    let qo = sb.from('ngd_schedule_overrides').select('id,client_id,artist_id,odate,omin,label').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
     const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
     if (!all){ qa = qa.eq('artist_id', currentUser.id); qo = qo.eq('artist_id', currentUser.id); }
     const [ra, ro, rt] = await Promise.all([qa, qo, qt]);
@@ -4598,9 +4598,9 @@ async function loadHomeLog(){
     if (trIds.length){ const rs = await sb.from('ngd_sets').select('treatment_id').in('treatment_id', trIds).not('sent_at','is',null); (rs.data||[]).forEach(x => sent.add(x.treatment_id)); }
     const seen = new Set(), items = [];
     for (const a of ra.data||[]){ if (!a.client_id) continue; const k = a.client_id + '|' + a.appt_date; if (seen.has(k)) continue; seen.add(k);
-      items.push({aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
+      items.push({apt:a.id, aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
     for (const o of ro.data||[]){ const k = o.client_id + '|' + o.odate; if (seen.has(k)) continue; seen.add(k);
-      items.push({aid:o.artist_id, cid:o.client_id, name:((clients.find(c => c.id === o.client_id)||{}).name) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
+      items.push({ovr:o.id, aid:o.artist_id, cid:o.client_id, name:((clients.find(c => c.id === o.client_id)||{}).name) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
     // deadline: 15 min before the same artist's next client that day, otherwise 20.00
     const dlOf = i => { const n = items.filter(x => x.aid === i.aid && x.date === i.date && x.cid !== i.cid && x.start > i.start).map(x => x.start); return n.length ? Math.max(Math.min(...n) - 15, i.start + 30) : 1200; };
     const todo = items.map(i => { const tr = trByKey.get(i.cid + '|' + i.date), dl = dlOf(i); return { ...i, tr, dl, nextClient: dl !== 1200, need: !tr ? 'log' : (sent.has(tr) ? '' : 'photo') }; })
@@ -4637,7 +4637,7 @@ async function loadHomeLog(){
       return `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
       <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(i.name)}</b>${tag}</div>
       <div style="font-size:11px; color:var(--muted); margin-top:2px;">${all && i.artist ? esc(i.artist) + ' · ' : ''}${esc(missing)}${past ? ` · ${fmtD(i.date)}` : ''}</div>
-      ${msg}${btn}${i.need === 'photo' && isOwnerOrAdmin ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeskip="${i.tr}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Hapus dari daftar (tanpa foto)' : 'Remove from list (no photos)'}</span></div>` : ''}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
+      ${msg}${btn}${i.need === 'photo' && isOwnerOrAdmin ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeskip="${i.tr}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Hapus dari daftar (tanpa foto)' : 'Remove from list (no photos)'}</span></div>` : ''}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeresch="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--text); text-decoration:underline; margin-right:14px;">${idl ? '↻ Reschedule?' : '↻ Rescheduled?'}</span><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
   } finally { HOME_LOG_BUSY = false; }
 }
 document.addEventListener('click', async e => {
@@ -4647,7 +4647,12 @@ document.addEventListener('click', async e => {
   const { error } = await sb.rpc('ngd_treatment_skip_photos', { p_id: b.dataset.homeskip }); if (error) return alert(error.message);
   loadHomeLog();
 });
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
+  const rh = e.target.closest('[data-homeresch]'); if (rh){
+    const i = (window.HOME_TODO||[])[+rh.dataset.homeresch]; if (!i) return;
+    if (i.apt){ const { data } = await sb.from('ngd_appointments').select('*').eq('id', i.apt).maybeSingle(); if (data) return openResched(data); }
+    if (i.ovr) return openResched({ slot: i.ovr, client_name: i.name, appt_date: i.date, start_min: i.start, duration_min: 60, artist_id: i.aid, artist_name: i.artist });
+    return; }
   const b = e.target.closest('[data-homecxl]'); if (!b) return;
   const i = (window.HOME_TODO||[])[+b.dataset.homecxl]; if (!i) return;
   const idl = currentLang === 'id', ov = document.createElement('div');
