@@ -82,9 +82,11 @@
 .bkdp{font-size:10px;border-radius:999px;padding:3px 8px;white-space:nowrap;background:#E7F2E4;color:#2F5D2A}
 .bkdp.no{background:#B0566A;color:#fff}.bkdp.wait{background:var(--tint);color:var(--muted)}
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
+.pbub{display:inline-flex; align-items:center; gap:4px; background:#F3E1E3; color:#7a2f38; border-radius:999px; padding:3px 9px; font-size:10.5px; font-weight:400; white-space:nowrap; font-family:inherit;}
+.pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261222154047';
+(function(){ var B='20261222155305';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -307,6 +309,59 @@ pages.insertAdjacentHTML('beforeend', `
 
 // ---------- CLIENTS ----------
 let clients = []; // loaded from ngd_clients
+// People on a client's account (e.g. a child or mum booked under the account holder)
+let CPEOPLE = {}, PERSONS = {};
+const REL_LIST = ['Anak','Mama','Papa','Pasangan','Saudara','Teman','Lainnya'];
+async function loadPeople(){
+  const { data } = await sb.from('ngd_client_people').select('*').order('created_at');
+  CPEOPLE = {}; PERSONS = {}; (data || []).forEach(p => { (CPEOPLE[p.client_id] = CPEOPLE[p.client_id] || []).push(p); PERSONS[p.id] = p; });
+}
+const pBub = (txt) => `<span class="pbub">👤 ${txt}</span>`;
+const forBub = (name, pid) => { const p = pid && PERSONS[pid]; return pBub('untuk <b>' + esc(name || (p && p.name) || '') + '</b>' + (p && p.relation ? ' · ' + esc(p.relation) : '')); };
+function openPersonSheet(clientId, pid){
+  const c = clients.find(x => x.id === clientId) || {}, p = pid ? PERSONS[pid] : null; let rel = p ? p.relation || '' : '';
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end;';
+  ov.innerHTML = `<div style="background:var(--bg); width:100%; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:90vh; overflow:auto;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:15px;">${p ? 'Edit person' : 'Add person'} · ${esc(c.name || '')}</b><button class="btn-ghost tap" data-px style="padding:4px 10px;">✕</button></div>
+    <div style="font-size:11px; color:var(--muted); margin-top:3px;">Booked and billed on ${esc(c.name || 'this')}'s account. Their treatments are logged separately.</div>
+    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 5px;">Name</label><input id="pName" maxlength="60" value="${esc(p ? p.name : '')}" placeholder="e.g. Greta">
+    <div style="font-size:10.5px; color:var(--muted); margin:12px 0 5px;">Who are they to ${esc((c.name || '').split(' ')[0])}?</div>
+    <div class="row" id="pRels" style="gap:6px; flex-wrap:wrap;"></div>
+    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 5px;">Team note (only the team sees this)</label><textarea id="pNote" rows="2" placeholder="e.g. still a child, usually with Nayla">${esc(p ? p.note || '' : '')}</textarea>
+    <button class="btn-primary tap" data-psave style="width:100%; margin-top:14px; padding:12px;">Save</button>
+    ${p ? `<button class="btn-ghost tap" data-pdel style="width:100%; margin-top:8px; color:#B0566A;">Remove from account</button>` : ''}</div>`;
+  const drawRel = () => ov.querySelector('#pRels').innerHTML = REL_LIST.map(r => `<button class="pill tap ${rel === r ? 'active' : ''}" data-prel="${r}">${r}</button>`).join('');
+  drawRel(); document.body.appendChild(ov);
+  ov.addEventListener('click', async e => {
+    if (e.target === ov || e.target.closest('[data-px]')) return ov.remove();
+    const r = e.target.closest('[data-prel]'); if (r){ rel = r.dataset.prel; return drawRel(); }
+    if (e.target.closest('[data-pdel]')){
+      if (!confirm(`Remove ${p.name} from ${c.name}'s account? Past bookings and treatments stay, without the link.`)) return;
+      const { error } = await sb.from('ngd_client_people').delete().eq('id', p.id); if (error) return alert(error.message);
+      ov.remove(); await loadPeople(); renderClients(document.getElementById('clientSearch').value || ''); return;
+    }
+    const sv = e.target.closest('[data-psave]'); if (!sv) return;
+    const name = ov.querySelector('#pName').value.trim(), note = ov.querySelector('#pNote').value.trim() || null;
+    if (!name) return alert('Name is required.');
+    sv.disabled = true;
+    const { error } = p ? await sb.from('ngd_client_people').update({ name, relation: rel || null, note }).eq('id', p.id)
+                        : await sb.from('ngd_client_people').insert({ client_id: clientId, name, relation: rel || null, note });
+    if (error){ sv.disabled = false; return alert(error.message); }
+    ov.remove(); await loadPeople(); renderClients(document.getElementById('clientSearch').value || '');
+  });
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-padd]'); if (a){ e.stopPropagation(); return openPersonSheet(a.dataset.padd, null); }
+  const ed = e.target.closest('[data-pedit]'); if (ed){ e.stopPropagation(); const p = PERSONS[ed.dataset.pedit]; if (p) openPersonSheet(p.client_id, p.id); }
+}, true);
+function peopleSectionHtml(c){
+  const ps = CPEOPLE[c.id] || [];
+  return `<div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--tint);">
+    <div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted);">Also books for</div>
+    <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:6px;">${ps.map(p => `<button class="pbub tap" data-pedit="${p.id}" style="border:0; cursor:pointer;">👤 <b>${esc(p.name)}</b>${p.relation ? ' · ' + esc(p.relation) : ''} ✎</button>`).join('')}
+      <button class="pill tap" data-padd="${c.id}" style="font-size:11px;">+ Add person</button></div>
+    ${ps.filter(p => p.note).map(p => `<div style="font-size:11px; margin-top:6px;"><b>${esc(p.name)}:</b> ${esc(p.note)}</div>`).join('')}</div>`;
+}
 function mapClientRow(r){
   return { id:r.id, name:r.name, callName:r.call_name||'', honor:r.honorific||'Ci', birthday:r.birthday||'—', visits:r.visits||0, last:r.last_visit||'—', artist:r.artist||'—',
     pref:r.pref||[], rating:r.rating||5, note:r.note||'',
@@ -354,7 +409,7 @@ function clientCardHtml(c, forceOpen){
   if (!open) return `
   <div class="card tap" id="cl-${c.id}" data-cltoggle="${c.id}" style="cursor:pointer; padding-top:12px; padding-bottom:12px;">
     <div class="row" style="gap:12px; align-items:center;">${av}
-      <div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:14.5px;">${esc(c.name)}${c.callName ? ` <span style="font-weight:400; color:var(--muted);">“${esc(c.callName)}”</span>` : ''}${c.vipSince ? ' <span title="VIP client" style="font-size:9px; font-weight:600; letter-spacing:.12em; padding:2px 7px; border-radius:999px; background:linear-gradient(135deg,#f4f4f4,#b9bcc1 35%,#fff 55%,#9ea2a8); color:#222; vertical-align:2px;">VIP</span>' : ''} ${flags}</div>
+      <div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:14.5px;">${esc(c.name)}${c.callName ? ` <span style="font-weight:400; color:var(--muted);">“${esc(c.callName)}”</span>` : ''}${(CPEOPLE[c.id]||[]).length ? ' ' + (CPEOPLE[c.id]||[]).map(p => `<span class="pbub" style="font-size:10px; padding:2px 7px;">+ ${esc(p.name)}</span>`).join(' ') : ''}${c.vipSince ? ' <span title="VIP client" style="font-size:9px; font-weight:600; letter-spacing:.12em; padding:2px 7px; border-radius:999px; background:linear-gradient(135deg,#f4f4f4,#b9bcc1 35%,#fff 55%,#9ea2a8); color:#222; vertical-align:2px;">VIP</span>' : ''} ${flags}</div>
         ${sub ? `<div style="font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sub}</div>` : ''}</div>
       <div class="tag" style="flex:none;">${c.visits} visits</div><span style="color:var(--muted); font-size:14px;">›</span>
     </div>
@@ -372,6 +427,7 @@ function clientCardHtml(c, forceOpen){
       </div>
       <div class="tag">${c.visits} visits</div><span style="color:var(--muted); font-size:14px; transform:rotate(90deg); display:inline-block;">›</span>
     </div>
+    ${peopleSectionHtml(c)}
     ${clientExtrasHtml(c)}
   </div>`;
 }
@@ -1553,6 +1609,7 @@ showPage('home');
   ]);
 
   clients = (clientsRes.data||[]).map(mapClientRow);
+  await loadPeople().catch(() => {});
   renderClients('');
   loadArtistCounts(); loadClientPhotos();
 
@@ -1936,7 +1993,7 @@ function treatmentRowHtml(t){
   if (!(isOwner || currentUser.role === 'Admin') && t.artist_id !== currentUser.id && t.created_by !== currentUser.id){
     const cl = clients.find(c => c.id === t.client_id);
     return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
-      <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(cl ? cl.name : 'Client')}</b><span class="tag">${esc(t.artist_name||'')}</span></div>
+      <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(cl ? cl.name : 'Client')}${t.for_name ? ' ' + forBub(t.for_name, t.for_person) : ''}</b><span class="tag">${esc(t.artist_name||'')}</span></div>
       <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.treatment_date}${t.order_type === 'press_on' ? ' · 📦 Press-on' : t.order_type === 'cancel_dp' ? ' · ❌ Cancelled' : ''}</div>
       ${t.order_type === 'cancel_dp' ? '' : removeFirst(t.items).map(i => `<div style="font-size:12px; padding:1px 0;">• ${esc(i.label)}${i.qty > 1 ? ` <span style="color:var(--muted); font-size:10.5px;">×${i.qty}</span>` : ''}</div>`).join('')}
       ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:3px;">“${esc(t.note)}”</div>` : ''}
@@ -1946,7 +2003,7 @@ function treatmentRowHtml(t){
   const client = clients.find(c => c.id === t.client_id);
   const canConfirm = (isOwner || currentUser.role === 'Admin') && t.status === 'pending';
   return `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
-    <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(client ? client.name : 'Client')}</b><span class="tag">${esc(t.status)}</span></div>
+    <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(client ? client.name : 'Client')}${t.for_name ? ' ' + forBub(t.for_name, t.for_person) : ''}</b><span class="tag">${esc(t.status)}</span></div>
     <div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">${t.order_type === 'press_on' ? '📦 Press-on order · ' : t.order_type === 'cancel_dp' ? '❌ Client cancel · DP forfeited · ' : ''}${t.area === 'feet' ? '🦶 Feet · ' : t.area === 'both' ? '🤲🦶 Hands + feet · ' : ''}${t.treatment_date} · ${esc(t.artist_name||'')}</div>
     ${items}
     ${t.discount_amount ? `<div class="row" style="justify-content:space-between; font-size:12px; color:#B0566A;"><span>${esc(t.discount_label||'Discount')}</span><span>−${rupiah(t.discount_amount)}</span></div>` : ''}
@@ -2058,6 +2115,7 @@ function openTreatmentForm(clientId, editT){
       <div id="tfAreaRow" class="row" style="gap:6px; ${editT && editT.order_type === 'press_on' ? 'display:none;' : ''}"><span style="font-size:11px; color:var(--muted); align-self:center; white-space:nowrap;">Done on</span>${[['hands','🤲 Hands'],['feet','🦶 Feet'],['both','Hands + feet']].map(([v,l]) => `<button class="pill tap ${((editT && editT.area) || 'hands') === v ? 'active' : ''}" data-tfarea="${v}" style="flex:1; text-align:center; padding:7px 4px; font-size:11px;">${l}</button>`).join('')}</div>
       <select id="tfClient"><option value="">Choose client…</option>${editT ? '' : '<option value="__new">＋ New client…</option>'}${clients.map(c => `<option value="${c.id}" ${c.id===clientId?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
       <div id="tfNewClient" style="display:none; gap:6px;"><input id="tfNcName" placeholder="Name"><div class="row" style="gap:6px;"><input id="tfNcIg" placeholder="Instagram" style="flex:1;"><input id="tfNcWa" placeholder="WhatsApp" inputmode="tel" style="flex:1;"></div><button class="btn-ghost tap" id="tfNcSave" style="font-size:11.5px;">Save new client</button></div>
+      <div id="tfFor"></div>
       <div id="tfLoyalty" style="font-size:11px; color:var(--muted);"></div>
       <div class="row" style="gap:6px;">
         <input id="tfDate" type="date" value="${todayISO()}" style="flex:1;" />
@@ -2331,6 +2389,14 @@ function openTreatmentForm(clientId, editT){
   };
   document.getElementById('tfArtist').onchange = refreshList;
   document.getElementById('tfClient').onchange = refreshList;
+  { const drawFor = () => { const box2 = document.getElementById('tfFor'); if (!box2) return; const cid = document.getElementById('tfClient').value, ps = CPEOPLE[cid] || [], c = clients.find(x => x.id === cid);
+      if (!ps.length){ window._tfFor = null; box2.innerHTML = ''; return; }
+      if (window._tfFor && !ps.some(p => p.id === window._tfFor)) window._tfFor = null;
+      box2.innerHTML = `<div style="font-size:10.5px; color:var(--muted); margin-bottom:5px;">Who is this treatment for? (billed to ${esc(c ? c.name : '')})</div><div class="row" style="gap:6px; flex-wrap:wrap;">
+        <button class="pill tap ${!window._tfFor ? 'active' : ''}" data-tffor="">${esc(c ? c.name : 'Account holder')}</button>${ps.map(p => `<button class="pill tap ${window._tfFor === p.id ? 'active' : ''}" data-tffor="${p.id}">👤 ${esc(p.name)}${p.relation ? ' · ' + esc(p.relation) : ''}</button>`).join('')}</div>`;
+      box2.querySelectorAll('[data-tffor]').forEach(b => b.onclick = () => { window._tfFor = b.dataset.tffor || null; drawFor(); }); };
+    if (editT) window._tfFor = editT.for_person || null; else if (!window._fromHome) window._tfFor = null;
+    document.getElementById('tfClient').addEventListener('change', () => { window._tfFor = null; drawFor(); }); drawFor(); }
   document.getElementById('tfDate').onchange = () => { if (!window._tfEdit) refreshList(); fillDp(); };
   async function fillDp(){
     const dpIn = document.getElementById('tfDp'), hint = document.getElementById('tfDpHint');
@@ -2708,6 +2774,7 @@ function openTreatmentForm(clientId, editT){
         p_voucher_label: document.getElementById('tfVLabel').value.trim(), p_voucher_amount: +document.getElementById('tfVAmt').value || 0 });
       btn.disabled = false; btn.textContent = 'Save changes';
       if (error) return alert('Could not save: ' + error.message);
+      if ((window._tfFor || null) !== (editT.for_person || null)){ const rf = await sb.rpc('ngd_treatment_set_for', { p_id: editT.id, p_person: window._tfFor || null }); if (rf.error) alert(rf.error.message); }
       { const code = document.getElementById('tfCoupon').value.trim().toUpperCase(), newCode = code && code !== (window._edCurCode||'').toUpperCase() ? code : '';
         if (window._edRw !== undefined || window._edRelease || newCode){
           const xr = await sb.rpc('ngd_treatment_set_extras', { p_id: editT.id, p_set_reward: window._edRw !== undefined, p_reward_use: window._edRw || null, p_release_coupon: !!(window._edRelease || (newCode && window._edCurCode)), p_code: newCode || null });
@@ -2733,6 +2800,7 @@ function openTreatmentForm(clientId, editT){
     const payload = { client_id, treatment_date: document.getElementById('tfDate').value || todayISO(), artist_id: artist ? artist.id : null, artist_name: artistName,
       items, discount_label: document.getElementById('tfDiscLabel').value.trim() || null, discount_amount: +document.getElementById('tfDisc').value || 0,
       voucher_label: document.getElementById('tfVLabel').value.trim() || null, voucher_amount: +document.getElementById('tfVAmt').value || 0,
+      for_person: window._tfFor || null, for_name: window._tfFor && PERSONS[window._tfFor] ? PERSONS[window._tfFor].name : null,
       total: recalc(), tip: +document.getElementById('tfTip').value || 0, dp_amount: +document.getElementById('tfDp').value || 0, pay_method: window._tfPay || null, pay_status: window._tfPay ? 'unknown' : null, order_type: window._tfType === 'press_on' ? 'press_on' : 'studio', area: window._tfType === 'press_on' ? 'hands' : (window._tfArea || 'hands'), counts_as_visit: window._tfType !== 'press_on', note: document.getElementById('tfNote').value.trim() || null, created_by: currentUser.id, reward: (() => {
         const R = window._tfReward; if (window._tfType === 'press_on' || !R || !R.opts.length) return null;
         const sel = box.querySelector('input[name="tfRw"]:checked'); const pick = sel && sel.value !== 'none' ? R.opts[+sel.value] : null;
@@ -3697,7 +3765,7 @@ function renderBkUpcoming(){
   const row = a => { const d = new Date(a.appt_date + 'T00:00:00'); const open = BK_OPEN === a.id;
     return `<div class="bkr tap" data-bkrow="${a.id}">
       <div class="bkd"><small>${d.toLocaleDateString('en-GB',{weekday:'short'})}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString('en-GB',{month:'short'})}</small></div>
-      <div class="bkm"><b>${esc(a.client_name||'—')}</b><div>${minToHM(a.start_min)} · ±${durLabel(a.duration_min)}<span class="bka">${esc(a.artist_name||'')}</span></div></div>
+      <div class="bkm"><b>${esc(a.client_name||'—')}</b>${a.for_name ? ' ' + forBub(a.for_name, a.for_person) : ''}<div>${minToHM(a.start_min)} · ±${durLabel(a.duration_min)}<span class="bka">${esc(a.artist_name||'')}</span></div></div>
       ${bkDpChip(a)}
       ${open ? `<div class="bkx">${a.summary ? `<div>${esc(a.summary)}</div>` : ''}${a.est_min != null ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">est. Rp ${rupiah(a.est_min)}${a.est_max !== a.est_min ? '–' + rupiah(a.est_max) : ''}</div>` : ''}${a.note ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">“${esc(a.note)}”</div>` : ''}
         ${a.proof_path ? `<button class="btn-ghost tap" data-proofview="${esc(a.proof_path)}" style="width:100%; margin-top:8px; font-size:12px;">🧾 Check transfer proof</button>` : a.proof_deleted_at ? `<div style="font-size:10.5px; color:var(--muted); margin-top:6px;">🧾 Transfer proof was checked and removed on ${new Date(a.proof_deleted_at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}</div>` : a.dp_status === 'website' ? `<div style="font-size:10.5px; color:#9A6B1F; margin-top:6px;">🧾 No transfer proof was uploaded on the website. The DP was ticked by hand, so check the bank transfer.</div>` : ''}
@@ -3976,7 +4044,8 @@ function bkToggle(date, time, open){
     const eff = SEL.type === 'none' && t ? 'text' : SEL.type;
     const row = (attr, inner, on) => `<button class="tap" ${attr} style="text-align:left; display:flex; gap:10px; align-items:center; padding:8px 10px; border-radius:12px; border:1px solid ${on ? 'var(--text)' : 'var(--hairline)'}; background:${on ? 'var(--tint)' : 'transparent'}; font-size:12.5px; width:100%;">${inner}</button>`;
     const av = c => `<span style="width:28px; height:28px; border-radius:50%; overflow:hidden; background:var(--tint); display:inline-flex; align-items:center; justify-content:center; font-size:11px; flex:none;">${c.photo && CLIENT_PHOTO_URLS[c.photo] ? `<img src="${CLIENT_PHOTO_URLS[c.photo]}" style="width:100%; height:100%; object-fit:cover;">` : esc((c.name||'?').slice(0,1).toUpperCase())}</span>`;
-    list.innerHTML = hits.map(c => row(`data-forclient="${c.id}"`, `${av(c)}<span><b style="font-weight:600;">${esc(c.name)}</b><br><span style="font-size:10.5px; color:var(--muted);">${[c.instagram ? '@' + esc(String(c.instagram).replace(/^@+/, '')) : '', esc(c.phone||''), (c.visits||0) + ' visits'].filter(Boolean).join(' · ')}</span></span>`, SEL.type === 'client' && SEL.id === c.id)).join('')
+    const pHits = t ? Object.values(PERSONS).filter(pp => norm(pp.name).includes(t) || hits.some(c => c.id === pp.client_id)).slice(0, 6) : [];
+    list.innerHTML = pHits.map(pp => { const pc = clients.find(c => c.id === pp.client_id) || {}; return row(`data-forperson="${pp.id}"`, `<span style="width:28px; text-align:center;">👤</span><span><b style="font-weight:600;">${esc(pp.name)}</b> <span class="pbub">${esc(pp.relation || 'person')} · akun ${esc(pc.name || '')}</span><br><span style="font-size:10.5px; color:var(--muted);">Booked & billed on ${esc(pc.name || '')}'s account</span></span>`, SEL.type === 'client' && SEL.person === pp.id); }).join('') + hits.map(c => row(`data-forclient="${c.id}"`, `${av(c)}<span><b style="font-weight:600;">${esc(c.name)}</b><br><span style="font-size:10.5px; color:var(--muted);">${[c.instagram ? '@' + esc(String(c.instagram).replace(/^@+/, '')) : '', esc(c.phone||''), (c.visits||0) + ' visits'].filter(Boolean).join(' · ')}</span></span>`, SEL.type === 'client' && SEL.id === c.id)).join('')
       + (t ? row('data-forfree="1"', `<span style="width:28px; text-align:center;">✎</span><span>Use “${esc(q.value.trim())}”<br><span style="font-size:10.5px; color:var(--muted);">${hits.length ? 'Someone else, not a saved client' : 'Not a saved client — that’s fine'}</span></span>`, eff === 'text') : '')
       + (t ? row('data-fornew="1"', `<span style="width:28px; text-align:center; font-size:16px;">＋</span><span><b style="font-weight:600;">Save as new client</b><br><span style="font-size:10.5px; color:var(--muted);">Quick contact: name, Instagram, WhatsApp</span></span>`, false) : '')
       + `<div id="bkNewBox"></div>`
@@ -4015,6 +4084,8 @@ function bkToggle(date, time, open){
       }
       const rb = e.target.closest('[data-forreason]');
       if (rb){ SEL = SEL.type === 'note' && SEL.label === rb.dataset.forreason ? { type:'none' } : { type:'note', label: rb.dataset.forreason }; q.value = ''; drawFor(); return; }
+      const bp = e.target.closest('[data-forperson]');
+      if (bp){ const pp = PERSONS[bp.dataset.forperson]; if (pp){ SEL = { type:'client', id:pp.client_id, person:pp.id, label: pp.name }; q.value = pp.name; } drawFor(); return; }
       const b = e.target.closest('[data-forclient],[data-forfree],[data-fornone]'); if (!b) return;
       if (b.dataset.forclient){ const c = clients.find(x => x.id === b.dataset.forclient); SEL = { type:'client', id:c.id, label: clientLabel(c) }; q.value = clientLabel(c); }
       else if (b.dataset.forfree){ SEL = { type:'text', label: q.value.trim() }; }
@@ -4048,6 +4119,7 @@ function bkToggle(date, time, open){
     const artist = document.getElementById('bkSchArtist').value;
     const { error } = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: time, p_open: open, p_label: label, p_client: clientId });
     if (error){ btn.disabled = false; btn.textContent = open ? 'Open' : 'Close'; return alert(error.message); }
+    if (!open && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
     const pLabel = !open && label ? (SEL.type === 'note' || (SEL.type === 'none' && label) ? label : `Same session as ${time.replace(':','.')}`) : null;
     for (const p of also){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: p.time, p_open: open, p_label: pLabel, p_client: null }); if (r.error) alert(`${p.time}: ${r.error.message}`); }
@@ -4587,23 +4659,24 @@ async function loadHomeLog(){
     const from = dayISO(14);
     const nowMin = new Date().getHours()*60 + new Date().getMinutes();
     const all = isOwnerOrAdmin;
-    let qa = sb.from('ngd_appointments').select('id,client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
-    let qo = sb.from('ngd_schedule_overrides').select('id,client_id,artist_id,odate,omin,label').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
-    const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
+    let qa = sb.from('ngd_appointments').select('id,client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount,for_person,for_name').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
+    let qo = sb.from('ngd_schedule_overrides').select('id,client_id,artist_id,odate,omin,label,for_person').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
+    const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip,for_person').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
     if (!all){ qa = qa.eq('artist_id', currentUser.id); qo = qo.eq('artist_id', currentUser.id); }
     const [ra, ro, rt] = await Promise.all([qa, qo, qt]);
-    const trByKey = new Map((rt.data||[]).map(x => [x.client_id + '|' + x.treatment_date, x.id]));
+    const trByKey = new Map((rt.data||[]).map(x => [x.client_id + '|' + x.treatment_date + '|' + (x.for_person || ''), x.id]));
     const trIds = [...trByKey.values()];
     const sent = new Set((rt.data||[]).filter(x => x.photos_skip).map(x => x.id)); // photo reminder removed by owner/admin
     if (trIds.length){ const rs = await sb.from('ngd_sets').select('treatment_id').in('treatment_id', trIds).not('sent_at','is',null); (rs.data||[]).forEach(x => sent.add(x.treatment_id)); }
     const seen = new Set(), items = [];
-    for (const a of ra.data||[]){ if (!a.client_id) continue; const k = a.client_id + '|' + a.appt_date; if (seen.has(k)) continue; seen.add(k);
-      items.push({apt:a.id, aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
-    for (const o of ro.data||[]){ const k = o.client_id + '|' + o.odate; if (seen.has(k)) continue; seen.add(k);
+    for (const a of ra.data||[]){ if (!a.client_id) continue; const k = a.client_id + '|' + a.appt_date + '|' + (a.for_person || ''); if (seen.has(k)) continue; seen.add(k);
+      items.push({fp:a.for_person || null, fname:a.for_name || null, apt:a.id, aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
+    for (const o of ro.data||[]){ const k = o.client_id + '|' + o.odate + '|' + (o.for_person || ''); if (seen.has(k)) continue; seen.add(k);
+      if (o.for_person){ const cnP = ((clients.find(c => c.id === o.client_id)||{}).name) || 'Client'; items.push({fp:o.for_person, fname:(PERSONS[o.for_person]||{}).name || '', ovr:o.id, aid:o.artist_id, cid:o.client_id, name:cnP, artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); continue; }
       const cn0 = ((clients.find(c => c.id === o.client_id)||{}).name) || '', lb0 = (o.label || '').split('@')[0].trim(); items.push({ovr:o.id, aid:o.artist_id, cid:o.client_id, name:(cn0 && lb0 && !lb0.toLowerCase().startsWith(cn0.split(' ')[0].toLowerCase()) ? lb0 : cn0) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
     // deadline: 15 min before the same artist's next client that day, otherwise 20.00
     const dlOf = i => { const n = items.filter(x => x.aid === i.aid && x.date === i.date && x.cid !== i.cid && x.start > i.start).map(x => x.start); return n.length ? Math.max(Math.min(...n) - 15, i.start + 30) : 1200; };
-    const todo = items.map(i => { const tr = trByKey.get(i.cid + '|' + i.date), dl = dlOf(i); return { ...i, tr, dl, nextClient: dl !== 1200, need: !tr ? 'log' : (sent.has(tr) ? '' : 'photo') }; })
+    const todo = items.map(i => { const tr = trByKey.get(i.cid + '|' + i.date + '|' + (i.fp || '')), dl = dlOf(i); return { ...i, tr, dl, nextClient: dl !== 1200, need: !tr ? 'log' : (sent.has(tr) ? '' : 'photo') }; })
       .filter(i => i.need && (i.date < t || i.start <= nowMin))
       .sort((a,b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start));
     window.HOME_TODO = todo;
@@ -4635,7 +4708,7 @@ async function loadHomeLog(){
         ? `<button class="btn-primary tap" data-homelog="${i.cid}|${i.date}|${esc(i.artist)}" data-hidx="${todo.indexOf(i)}" style="width:100%; margin-top:7px; font-size:11.5px; padding:9px;">${idl ? (late ? 'Kerjakan sekarang · log harga & foto' : '+ Log harga & kirim foto') : (late ? 'Do it now · log price & photos' : '+ Log price & send photos')}</button>`
         : `<button class="btn-primary tap" data-homeset="${i.tr}" style="width:100%; margin-top:7px; font-size:11.5px; padding:9px;">${idl ? (late ? 'Kirim foto sekarang' : 'Kirim foto ke klien') : (late ? 'Send photos now' : 'Send photos to client')}</button>`;
       return `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
-      <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(i.name)}</b>${tag}</div>
+      <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(i.name)}${i.fp ? ' ' + forBub(i.fname, i.fp) : ''}</b>${tag}</div>
       <div style="font-size:11px; color:var(--muted); margin-top:2px;">${all && i.artist ? esc(i.artist) + ' · ' : ''}${esc(missing)}${past ? ` · ${fmtD(i.date)}` : ''}</div>
       ${msg}${btn}${i.need === 'photo' && isOwnerOrAdmin ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeskip="${i.tr}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Hapus dari daftar (tanpa foto)' : 'Remove from list (no photos)'}</span></div>` : ''}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeresch="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--text); text-decoration:underline; margin-right:14px;">${idl ? '↻ Reschedule?' : '↻ Rescheduled?'}</span><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
   } finally { HOME_LOG_BUSY = false; }
@@ -4686,6 +4759,7 @@ document.addEventListener('click', e => {
   const [cid, date, artist] = b.dataset.homelog.split('|');
   const it = (window.HOME_TODO || [])[+b.dataset.hidx];
   window._tfPrefill = it && Array.isArray(it.svc) && it.svc.length ? it.svc : null;
+  window._tfFor = it && it.fp ? it.fp : null;
   window._fromHome = true;
   openTreatmentForm(cid);
   const d = document.getElementById('tfDate'); if (d) d.value = date;
