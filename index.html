@@ -84,7 +84,7 @@
 .bkx{grid-column:1/-1;border-top:1px dashed var(--hairline);padding-top:8px;font-size:12px}
 </style>
 <script>
-(function(){ var B='20261222130047';
+(function(){ var B='20261222154047';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4600,7 +4600,7 @@ async function loadHomeLog(){
     for (const a of ra.data||[]){ if (!a.client_id) continue; const k = a.client_id + '|' + a.appt_date; if (seen.has(k)) continue; seen.add(k);
       items.push({apt:a.id, aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
     for (const o of ro.data||[]){ const k = o.client_id + '|' + o.odate; if (seen.has(k)) continue; seen.add(k);
-      items.push({ovr:o.id, aid:o.artist_id, cid:o.client_id, name:((clients.find(c => c.id === o.client_id)||{}).name) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
+      const cn0 = ((clients.find(c => c.id === o.client_id)||{}).name) || '', lb0 = (o.label || '').split('@')[0].trim(); items.push({ovr:o.id, aid:o.artist_id, cid:o.client_id, name:(cn0 && lb0 && !lb0.toLowerCase().startsWith(cn0.split(' ')[0].toLowerCase()) ? lb0 : cn0) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
     // deadline: 15 min before the same artist's next client that day, otherwise 20.00
     const dlOf = i => { const n = items.filter(x => x.aid === i.aid && x.date === i.date && x.cid !== i.cid && x.start > i.start).map(x => x.start); return n.length ? Math.max(Math.min(...n) - 15, i.start + 30) : 1200; };
     const todo = items.map(i => { const tr = trByKey.get(i.cid + '|' + i.date), dl = dlOf(i); return { ...i, tr, dl, nextClient: dl !== 1200, need: !tr ? 'log' : (sent.has(tr) ? '' : 'photo') }; })
