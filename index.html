@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261222155305';
+(function(){ var B='20261223074854';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -2470,6 +2470,14 @@ function openTreatmentForm(clientId, editT){
       let baseSum = 0; rows.querySelectorAll('.tfRow').forEach(r => { const l = r.querySelector('.tfLabel').value || ''; if (/gel|overlay|extension/i.test(l) && !/remove|design|art|omakase/i.test(l)) baseSum += (+r.querySelector('.tfQty').value||0) * (+r.querySelector('.tfUnit').value||0); });
       lab.value = 'Loyalty stamp 10: free basic gel';
       amt.value = basic && baseSum ? Math.min(basic, baseSum) : (fromItems ? amt.value : '');
+    }
+    else if (pick.cycle === 2 || pick.cycle === 5){
+      // X of 10 designs free: (all designs + add-ons) ÷ 10 nails × X
+      const n = pick.cycle === 2 ? 2 : 4; let ds = 0;
+      rows.querySelectorAll('.tfRow').forEach(r => { const k = (r.dataset.kind || '').toLowerCase(), l = r.querySelector('.tfLabel').value || '';
+        if (/design|add/.test(k) || (!k && /design|nail art|add-on|addon/i.test(l))) ds += (+r.querySelector('.tfQty').value||0) * (+r.querySelector('.tfUnit').value||0); });
+      lab.value = `Loyalty stamp ${pick.cycle}: ${n} of 10 designs free`;
+      amt.value = ds ? Math.round(ds / 10 * n) : (fromItems ? amt.value : '');
     }
     else if (!fromItems) amt.value = '';
     recalc();
