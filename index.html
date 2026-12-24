@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261223074854';
+(function(){ var B='20261224115035';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4718,7 +4718,7 @@ async function loadHomeLog(){
       return `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
       <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:12.5px;">${esc(i.name)}${i.fp ? ' ' + forBub(i.fname, i.fp) : ''}</b>${tag}</div>
       <div style="font-size:11px; color:var(--muted); margin-top:2px;">${all && i.artist ? esc(i.artist) + ' · ' : ''}${esc(missing)}${past ? ` · ${fmtD(i.date)}` : ''}</div>
-      ${msg}${btn}${i.need === 'photo' && isOwnerOrAdmin ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeskip="${i.tr}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Hapus dari daftar (tanpa foto)' : 'Remove from list (no photos)'}</span></div>` : ''}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeresch="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--text); text-decoration:underline; margin-right:14px;">${idl ? '↻ Reschedule?' : '↻ Rescheduled?'}</span><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
+      ${msg}${btn}${i.need === 'photo' ? `<div class="row" style="gap:8px; margin-top:7px;"><button class="btn-ghost tap" data-edittreat="${i.tr}" style="flex:1; font-size:11px; padding:8px;">${idl ? '✎ Edit log treatment' : '✎ Edit treatment log'}</button><button class="btn-ghost tap" data-homelog="${i.cid}|${i.date}|${esc(i.artist)}" data-hidx="${todo.indexOf(i)}" style="flex:1; font-size:11px; padding:8px;">${idl ? '+ Tambah log treatment' : '+ Add treatment log'}</button></div>` : ''}${i.need === 'photo' && isOwnerOrAdmin ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeskip="${i.tr}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Hapus dari daftar (tanpa foto)' : 'Remove from list (no photos)'}</span></div>` : ''}${i.need === 'log' ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-homeresch="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--text); text-decoration:underline; margin-right:14px;">${idl ? '↻ Reschedule?' : '↻ Rescheduled?'}</span><span class="tap" data-homecxl="${todo.indexOf(i)}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">${idl ? 'Treatment batal?' : 'Treatment cancelled?'}</span></div>` : ''}</div>`; }).join('');
   } finally { HOME_LOG_BUSY = false; }
 }
 document.addEventListener('click', async e => {
