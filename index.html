@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224235500';
+(function(){ var B='20261224235501';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -3769,8 +3769,8 @@ function openSetEditor(tid){
   ov.innerHTML = `<div style="background:var(--bg); width:100%; max-width:440px; max-height:92vh; overflow:auto; border-radius:22px 22px 0 0; padding:20px 18px 26px;">
     <div class="row" style="justify-content:space-between;"><div><div class="eyebrow">Today's Set</div><div class="title" style="font-size:13px;">${esc(client.name)} · ${t.treatment_date}</div></div><span class="tap" id="setClose" style="cursor:pointer; font-size:20px;">✕</span></div>
     ${prev ? `<div style="font-size:11.5px; background:var(--tint); border-radius:10px; padding:8px 10px; margin-top:10px;">Already sent — visible to the client until <b>${new Date(prev.expires_at).toLocaleString('id-ID')}</b>. Sending again creates a new card.</div>` : ''}
-    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Set name (shown on the receipt, e.g. Soft Glazed Almond)</label>
-    <input id="setTitle" maxlength="40" value="${esc(((t.items||[])[0]||{}).label || '')}" />
+    <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">${currentLang === 'id' ? 'Nama set (tampil di struk klien, boleh dikosongkan)' : 'Set name (shown on the client receipt, can be left empty)'}</label>
+    <input id="setTitle" maxlength="40" value="" autocomplete="off" placeholder="${currentLang === 'id' ? 'mis. Christmas set, Wedding nail set' : 'e.g. Christmas set, Wedding nail set'}" />
     <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Photos — up to 3. Use ← → to arrange; the first photo is the big one.</label>
     <input id="setFiles" type="file" accept="image/*" multiple />
     <div id="setThumbs" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px;"></div>
