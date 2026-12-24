@@ -3198,12 +3198,12 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         ${r.pending_count ? `<div style="font-size:11px; color:var(--muted); margin-top:6px;">⏳ ${r.pending_count} treatment${r.pending_count>1?'s':''} waiting for confirmation — counted once confirmed.</div>` : ''}`;
     }
     const arts = (r.artists || []).filter(a => r.all ? (a.count || a.role !== 'Owner') : true);
-    document.getElementById('finArtists').innerHTML = arts.map(a => `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
+    document.getElementById('finArtists').innerHTML = arts.map(a => `<div class="tap" role="button" tabindex="0" data-findetail="${a.id}" style="border-top:1px solid var(--hairline); padding:10px 0; cursor:pointer;">
       <div class="row" style="justify-content:space-between; align-items:baseline;"><b style="font-weight:600; font-size:13px;">${esc(a.name)}</b><span style="font-size:10.5px; color:var(--muted);">${esc(a.role)}</span></div>
-      <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${a.count} treatment${a.count===1?'':'s'} · ${a.clients} client${a.clients===1?'':'s'}</div>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${a.count - (a.cancels||0)} treatment${a.count - (a.cancels||0)===1?'':'s'}${a.cancels ? ` + ${a.cancels} cancel${a.cancels===1?'':'s'}` : ''} · ${a.clients} client${a.clients===1?'':'s'}</div>
       <div style="font-size:12px; margin-top:6px;">
         <div class="row" style="justify-content:space-between; padding:2px 0;"><span>Service value</span><span>Rp ${rupiah(a.gross)}</span></div>
-        ${a.discounts ? `<div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Voucher, gift &amp; birthday (studio pays — tidak memotong fee)</span><span>Rp ${rupiah(a.discounts)}</span></div>` : ''}
+        ${a.discounts ? `<div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Voucher, gift &amp; birthday (studio pays — tidak memotong fee)</span><span style="white-space:nowrap;">Rp ${rupiah(a.discounts)}</span></div>` : ''}
         ${a.discounts_artist ? `<div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Loyalty discounts (${esc(a.name)} carries)</span><span>− Rp ${rupiah(a.discounts_artist)}</span></div>` : ''}
         <div class="row" style="justify-content:space-between; padding:2px 0;"><span>Clients paid</span><span>Rp ${rupiah(a.revenue)}</span></div>
         ${a.role === 'Owner' ? `
@@ -3215,6 +3215,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         ${a.tips ? `<div class="row" style="justify-content:space-between; padding:2px 0;"><span>Tips (100%)</span><span>Rp ${rupiah(a.tips)}</span></div>` : ''}
         <div class="row" style="justify-content:space-between; padding:4px 0 0; border-top:1px solid var(--hairline); font-weight:600;"><span>Total pay</span><span>Rp ${rupiah(a.commission + (a.tips||0))}</span></div>`}
         ${a.missing_rate && a.role !== 'Owner' ? `<div style="font-size:10.5px; color:#B0566A; margin-top:3px;">Some treatments have no commission rate yet${isOwner ? ' — set it below.' : '.'}</div>` : ''}
+        <div class="btn-ghost" style="margin-top:10px; padding:9px; text-align:center; font-size:11.5px;">${fdL('Lihat semua klien & download laporan','See every client & download report')} ›</div>
       </div></div>`).join('') || '<div style="font-size:12px; color:var(--muted);">Nothing yet.</div>';
     document.getElementById('finSvc').innerHTML = (r.services || []).map(x => `<div class="row" style="justify-content:space-between; font-size:12px; padding:5px 0; border-top:1px solid var(--hairline);"><span>${esc(x.label)} <span style="color:var(--muted);">× ${+x.count}</span></span><span>Rp ${rupiah(x.amount)}</span></div>`).join('') || '<div style="font-size:12px; color:var(--muted);">No confirmed treatments in this period yet.</div>';
     if (isOwner) finRatesRender();
@@ -3238,6 +3239,215 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     if (a.error) { document.getElementById('finTop').innerHTML = `<div style="font-size:12px; color:#B0566A;">${esc(a.error.message)}</div>`; return; }
     FIN = a.data; FIN_RATES = b.data || []; finRender();
   };
+  // ---- per nail artist report: every client, treatment, discount and cancel of the month (RPC ngd_finance_detail) + PDF / Excel
+  let FD = null, FD_F = 'all';
+  const fdL = (id, en) => currentLang === 'id' ? id : en;
+  const fdLoc = () => currentLang === 'id' ? 'id-ID' : 'en-GB';
+  const fdDay = (d, o) => new Date(d + 'T00:00:00').toLocaleDateString(fdLoc(), o || { weekday:'short', day:'numeric', month:'short' });
+  const fdArea = a => a === 'feet' ? fdL('Kaki','Feet') : a === 'both' ? fdL('Tangan + kaki','Hands + feet') : fdL('Tangan','Hands');
+  const fdPay = p => ({ transfer:'Transfer', cash: fdL('Tunai','Cash') })[p] || p || '';
+  const fdFull = l => l.client_name + (l.for_name ? ' (' + l.for_name + ')' : '');
+  const fdName = i => (/omakase/i.test(i.kind || '') && !/omakase/i.test(i.label || '') ? 'Omakase ' : '') + i.label + (+i.qty > 1 ? ' ×' + (+i.qty) : '');
+  const fdItems = l => l.kind === 'cancel' ? fdL('Klien cancel · DP hangus (50% studio, 50% nail artist)', 'Client cancel · DP forfeited (50% studio, 50% nail artist)') : removeFirst(l.items).map(fdName).join(', ');
+  const fdBy = l => l.discount_by === 'artist' ? fdL('ditanggung nail artist','nail artist carries') : l.discount_by ? fdL('ditanggung studio','studio pays') : '';
+  const fdCxNote = k => [k.dp_result === 'none' ? fdL('DP tidak hangus','DP not forfeited') : '', k.moved_to ? fdL('pindah ke ','moved to ') + k.moved_to : '', k.reason || ''].filter(Boolean).join(' · ');
+  const fdPeriod = () => FD.ym ? new Date(FD.ym + '-01T00:00:00').toLocaleDateString(fdLoc(), { month:'long', year:'numeric' }) : FD.from.slice(0, 4);
+  // the pay sum, line by line: [label, amount, style]
+  function fdSum(){
+    const a = FD.data.artist, own = a.role === 'Owner', r = [];
+    r.push([fdL('Total harga treatment','Service value'), +a.gross]);
+    if (+a.discounts_artist) r.push([fdL('Diskon ditanggung ','Discounts carried by ') + a.name, -a.discounts_artist]);
+    r.push([fdL('Biaya studio ','Studio costs ') + (a.cost_pct != null ? +a.cost_pct : 20) + '%' + (+a.press ? ' + press-on ' + a.press + '×' : '') + (+a.cancels ? fdL(' + bagian studio dari DP hangus',' + studio half of forfeited DP') : ''), -a.costs]);
+    if (own) r.push([fdL('Pendapatan owner (setelah biaya)','Owner income (after costs)'), +a.base]);
+    else {
+      r.push([(a.rate != null ? +a.rate + '%' : '–') + fdL(' dari Rp ',' of Rp ') + rupiah(a.base - a.cancel_share), a.commission - a.cancel_share]);
+      if (+a.cancels) r.push([fdL('50% DP hangus','50% of forfeited DP') + ' (' + a.cancels + '×)', +a.cancel_share]);
+    }
+    if (+a.tips) r.push([fdL('Tip (100%)','Tips (100%)'), +a.tips]);
+    return { rows: r, total: [own ? fdL('Total + tip','Total + tips') : fdL('Total diterima','Total pay'), (own ? +a.base : +a.commission) + (+a.tips)] };
+  }
+  const fdRp = n => (n < 0 ? '− ' : '') + 'Rp ' + rupiah(Math.abs(n));
+  const fdStyle = document.createElement('style');
+  fdStyle.textContent = `
+    .fdOv{position:fixed; inset:0; z-index:9500; background:var(--bg); overflow-y:auto; -webkit-overflow-scrolling:touch;}
+    .fdBar{position:sticky; top:0; z-index:2; background:var(--bg); border-bottom:1px solid var(--hairline); padding:calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;}
+    .fdBar .in{max-width:720px; margin:0 auto; display:flex; align-items:center; gap:10px;}
+    .fdIc{width:40px; height:40px; border-radius:999px; border:1px solid var(--hairline); background:#fff; color:var(--text); font-size:16px; cursor:pointer; flex:none;} .fdIc:disabled{opacity:.3;}
+    .fdWrap{max-width:720px; margin:0 auto; padding:14px 14px 70px;}
+    .fdKv{display:flex; justify-content:space-between; gap:14px; padding:3px 0; font-size:12px;} .fdKv span:last-child{white-space:nowrap; text-align:right;}
+    .fdRow{border-top:1px solid var(--hairline);} .fdRow summary{list-style:none; cursor:pointer; padding:11px 0; display:flex; gap:12px;} .fdRow summary::-webkit-details-marker{display:none;}
+    .fdDt{width:30px; flex:none; text-align:center;} .fdDt b{display:block; font-size:16px; font-weight:600; line-height:1.1;} .fdDt i{font-style:normal; font-size:9.5px; color:var(--muted);}
+    .fdTg{display:inline-block; font-size:9.5px; padding:2px 7px; border-radius:999px; background:var(--tint); color:var(--text); margin:4px 4px 0 0;} .fdTg.r{background:#B0566A; color:#fff;}
+    .fdIn{background:#FFF7EF; border-radius:12px; padding:10px 12px; margin:0 0 12px;}`;
+  document.head.appendChild(fdStyle);
+  let FD_LIB = null; // pdf maker, only loaded when a report is opened
+  const fdLib = () => FD_LIB || (FD_LIB = new Promise((ok, no) => { if (window.PDFLib) return ok(); const s = document.createElement('script'); s.src = 'vendor/pdf-lib.min.js'; s.onload = ok; s.onerror = () => { FD_LIB = null; no(new Error(fdL('Gagal memuat pembuat PDF, coba lagi.','Could not load the PDF maker, try again.'))); }; document.head.appendChild(s); }));
+  async function fdOpen(id, from, to, ym){
+    let ov = document.querySelector('.fdOv');
+    if (!ov){ ov = document.createElement('div'); ov.className = 'fdOv'; document.body.appendChild(ov); document.body.style.overflow = 'hidden'; }
+    const req = FD = { id, from, to, ym, data: null }; FD_F = 'all';
+    ov.innerHTML = `<div class="fdBar"><div class="in"><button class="fdIc" data-fdx aria-label="${fdL('Tutup','Close')}">✕</button></div></div><div class="fdWrap" style="font-size:12px; color:var(--muted);">${fdL('Memuat…','Loading…')}</div>`;
+    fdLib().catch(() => {});
+    const { data, error } = await sb.rpc('ngd_finance_detail', { p_artist: id, p_from: from, p_to: to });
+    if (FD !== req) return;
+    if (error || !data || !data.artist){ ov.querySelector('.fdWrap').textContent = (error && error.message) || fdL('Data tidak ditemukan.','Nothing found.'); return; }
+    FD.data = data; fdDraw();
+  }
+  function fdRowHtml(l){
+    const cx = l.kind === 'cancel', kv = (a, b, c) => `<div class="fdKv"${c ? ` style="${c}"` : ''}><span>${esc(a)}</span><span>${b}</span></div>`, mu = 'color:var(--muted);', own = FD.data.artist.role === 'Owner';
+    const promo = (l.discount_amount ? 1 : 0) + (l.voucher_label ? 1 : 0);
+    return `<details class="fdRow"><summary><div class="fdDt"><b>${+l.d.slice(8)}</b><i>${esc(fdDay(l.d, FD.ym ? { weekday:'short' } : { month:'short' }))}</i></div>
+      <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${esc(fdFull(l))}</div>
+        <div style="font-size:11px; color:var(--muted); line-height:1.45; margin-top:2px;">${esc(fdItems(l))}</div>
+        ${cx ? `<span class="fdTg r">Cancel</span>` : `<span class="fdTg">${esc(fdArea(l.area))}</span>${l.kind === 'press_on' ? '<span class="fdTg">Press-on</span>' : ''}${promo ? `<span class="fdTg">${fdL('Diskon/promo','Discount/promo')}</span>` : ''}`}</div>
+      <div style="text-align:right; flex:none;"><div style="font-size:12.5px; font-weight:600; white-space:nowrap;">Rp ${rupiah(l.paid)}</div><div style="font-size:10.5px; color:var(--muted); white-space:nowrap; margin-top:2px;">${own ? fdL('bersih','net') : 'fee'} ${rupiah(l.fee)}</div><div style="font-size:11px; color:var(--muted); margin-top:4px;">⌄</div></div></summary>
+      <div class="fdIn">${cx ? '' : removeFirst(l.items).map(i => kv(fdName(i), 'Rp ' + rupiah(i.amount))).join('')}
+        ${kv(cx ? fdL('DP hangus','Forfeited DP') : fdL('Harga','Price'), 'Rp ' + rupiah(l.gross), 'border-top:1px solid var(--hairline); margin-top:4px; padding-top:6px; font-weight:600;')}
+        ${l.discount_amount ? kv((l.discount_label || fdL('Diskon','Discount')) + ' (' + fdBy(l) + ')', '− Rp ' + rupiah(l.discount_amount), 'color:#B0566A;') : ''}
+        ${l.voucher_label ? kv('Promo: ' + l.voucher_label + (l.voucher_amount ? ' (' + fdL('ditanggung studio','studio pays') + ')' : ''), l.voucher_amount ? '− Rp ' + rupiah(l.voucher_amount) : fdL('hadiah','gift'), 'color:#B0566A;') : ''}
+        ${cx ? '' : kv(fdL('Klien bayar','Client paid'), 'Rp ' + rupiah(l.paid), 'font-weight:600;')}
+        ${!cx && l.dp ? kv(fdL('Termasuk DP','Including DP'), 'Rp ' + rupiah(l.dp), mu) : ''}${l.pay_method ? kv(fdL('Cara bayar','Paid by'), esc(fdPay(l.pay_method)), mu) : ''}
+        ${kv(cx ? fdL('Bagian studio 50%','Studio half') : fdL('Biaya studio','Studio costs'), '− Rp ' + rupiah(l.costs), mu + ' border-top:1px solid var(--hairline); margin-top:4px; padding-top:6px;')}
+        ${kv(own ? fdL('Pendapatan bersih','Net income') : 'Fee' + (!cx && l.rate != null ? ' ' + (+l.rate) + '% × Rp ' + rupiah(l.base) : ''), 'Rp ' + rupiah(l.fee), 'font-weight:600;')}
+        ${l.tip ? kv('Tip', '+ Rp ' + rupiah(l.tip)) : ''}${l.note && !cx ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${esc(l.note)}</div>` : ''}</div></details>`;
+  }
+  function fdDraw(){
+    const ov = document.querySelector('.fdOv'); if (!ov || !FD.data) return;
+    const d = FD.data, a = d.artist, tr = d.lines.filter(l => l.kind !== 'cancel'), cxl = d.lines.filter(l => l.kind === 'cancel'), n = k => tr.filter(l => l.area === k).length;
+    const nCx = cxl.length + d.cancels.length, s = fdSum();
+    const pills = [['all', fdL('Semua','All'), d.lines.length], ['hands', fdL('Tangan','Hands'), n('hands')], ['feet', fdL('Kaki','Feet'), n('feet')], ['both', fdL('Tangan + kaki','Hands + feet'), n('both')], ['promo', fdL('Diskon/promo','Discount/promo'), tr.filter(l => l.discount_amount || l.voucher_label).length], ['cancel', 'Cancel', nCx]].filter(x => x[0] === 'all' || x[2]);
+    const list = FD_F === 'cancel' ? cxl : FD_F === 'promo' ? tr.filter(l => l.discount_amount || l.voucher_label) : FD_F === 'all' ? d.lines : tr.filter(l => l.area === FD_F);
+    const now = new Date(), thisM = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+    ov.innerHTML = `<div class="fdBar"><div class="in"><button class="fdIc" data-fdx aria-label="${fdL('Tutup','Close')}">✕</button>
+        <div style="flex:1; min-width:0;"><div style="font-size:15px; font-weight:600;">${esc(a.name)}</div><div style="font-size:11px; color:var(--muted);">${esc(fdPeriod())}</div></div>
+        ${FD.ym ? `<button class="fdIc" data-fdm="-1" aria-label="${fdL('Bulan sebelumnya','Previous month')}">‹</button><button class="fdIc" data-fdm="1" aria-label="${fdL('Bulan berikutnya','Next month')}" ${FD.ym >= thisM ? 'disabled' : ''}>›</button>` : ''}</div></div>
+      <div class="fdWrap">
+        <div class="card"><div class="eyebrow">${fdL('Ringkasan','Summary')}</div>
+          <div class="row" style="gap:6px; margin:10px 0 8px;">${box(a.clients, fdL('klien','clients'))}${box(tr.length, 'treatment' + fdL('', tr.length === 1 ? '' : 's'))}${box(nCx, 'cancel')}</div>
+          <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">${fdL('Tangan','Hands')} ${n('hands')} · ${fdL('Kaki','Feet')} ${n('feet')}${n('both') ? ' · ' + fdL('Tangan + kaki','Hands + feet') + ' ' + n('both') : ''}</div>
+          ${s.rows.map(r => `<div class="fdKv"><span>${esc(r[0])}</span><span>${fdRp(r[1])}</span></div>`).join('')}
+          <div class="fdKv" style="border-top:1px solid var(--text); margin-top:5px; padding-top:8px; font-weight:600; font-size:14px;"><span>${esc(s.total[0])}</span><span>${fdRp(s.total[1])}</span></div>
+          <div style="font-size:11px; color:var(--muted); margin-top:8px; line-height:1.5;">${fdL('Klien bayar','Clients paid')} Rp ${rupiah(a.revenue)}.${+a.discounts ? ' ' + fdL(`Diskon dan promo Rp ${rupiah(a.discounts)} ditanggung studio, tidak memotong fee.`, `Rp ${rupiah(a.discounts)} of discounts and promos is paid by the studio and doesn't reduce the fee.`) : ''}</div>
+          ${a.missing_rate && a.role !== 'Owner' ? `<div style="font-size:11px; color:#B0566A; margin-top:6px;">${fdL('Persentase fee belum diatur, jadi fee masih Rp 0.','No commission rate set yet, so the fee is still Rp 0.')}</div>` : ''}
+          ${d.pending ? `<div style="font-size:11px; color:#B0566A; margin-top:6px;">${d.pending} ${fdL('treatment belum dikonfirmasi, belum dihitung.','treatment(s) waiting for confirmation, not counted yet.')}</div>` : ''}
+          <div class="row" style="gap:8px; margin-top:14px;"><button class="btn-primary tap" data-fddl="pdf" style="flex:1; padding:11px;">${fdL('Download PDF','Download PDF')}</button><button class="btn-ghost tap" data-fddl="xlsx" style="flex:1; padding:11px;">${fdL('Download Excel','Download Excel')}</button></div></div>
+        <div class="card"><div class="eyebrow">${fdL('Klien satu per satu','Client by client')}</div>
+          <div class="row" style="gap:6px; flex-wrap:wrap; margin:10px 0;">${pills.map(p => `<button class="pill tap${FD_F === p[0] ? ' active' : ''}" data-fdf="${p[0]}">${esc(p[1])} ${p[2]}</button>`).join('')}</div>
+          ${list.map(fdRowHtml).join('') || (FD_F === 'cancel' && d.cancels.length ? '' : `<div style="font-size:12px; color:var(--muted);">${fdL('Belum ada treatment di bulan ini.','No treatments this month yet.')}</div>`)}
+          ${(FD_F === 'cancel' || FD_F === 'all') && d.cancels.length ? `<div style="font-size:11px; color:var(--muted); border-top:1px solid var(--hairline); padding:12px 0 4px;">${fdL('Cancel tanpa DP hangus (tidak ada uang masuk)','Cancelled, DP not forfeited (no income)')}</div>${d.cancels.map(k => `<div style="display:flex; gap:12px; padding:8px 0;"><div class="fdDt"><b>${+k.d.slice(8)}</b><i>${esc(fdDay(k.d, FD.ym ? { weekday:'short' } : { month:'short' }))}</i></div><div style="flex:1;"><div style="font-size:13px; font-weight:600;">${esc(fdFull(k))}</div><div style="font-size:11px; color:var(--muted);">${esc(fdCxNote(k))}</div></div><div style="font-size:12.5px;">Rp 0</div></div>`).join('')}` : ''}
+        </div></div>`;
+  }
+  // ---- Excel file, written by hand (zip without compression + sheet xml) so it needs no library
+  function fdZip(files){
+    const enc = new TextEncoder(), T = fdZip.t || (fdZip.t = Array.from({ length:256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; }));
+    const crc = b => { let c = ~0; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+    const parts = [], cen = []; let off = 0, cl = 0;
+    for (const [name, txt] of files){
+      const nb = enc.encode(name), b = enc.encode(txt), c = crc(b);
+      const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(12, 33, true); h.setUint32(14, c, true); h.setUint32(18, b.length, true); h.setUint32(22, b.length, true); h.setUint16(26, nb.length, true);
+      const e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x800, true); e.setUint16(14, 33, true); e.setUint32(16, c, true); e.setUint32(20, b.length, true); e.setUint32(24, b.length, true); e.setUint16(28, nb.length, true); e.setUint32(42, off, true);
+      parts.push(h, nb, b); cen.push(e, nb); off += 30 + nb.length + b.length; cl += 46 + nb.length;
+    }
+    const z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cl, true); z.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, z], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function fdXlsx(){
+    const d = FD.data, a = d.artist, own = a.role === 'Owner', s = fdSum();
+    const x = v => esc(String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')), col = i => i < 26 ? String.fromCharCode(65 + i) : 'A' + String.fromCharCode(39 + i);
+    const serial = q => Math.round(Date.UTC(+q.slice(0,4), +q.slice(5,7) - 1, +q.slice(8)) / 864e5) + 25569;
+    // styles: 0 text, 1 title, 2 header, 3 wrapped, 4 money, 5 date, 6 bold, 7 bold money, 8 note
+    const cell = (r, c, v, st) => v == null || v === '' ? `<c r="${col(c)}${r}" s="${st}"/>` : typeof v === 'object' ? `<c r="${col(c)}${r}" s="${st}"><f>${v.f}</f><v>${v.v}</v></c>` : typeof v === 'number' ? `<c r="${col(c)}${r}" s="${st}"><v>${v}</v></c>` : `<c r="${col(c)}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+    const sheet = (rows, widths, o = {}) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0">${o.freeze ? '<pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/>' : ''}</sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r, i) => `<row r="${i+1}"${r.h ? ` ht="${r.h}" customHeight="1"` : ''}>${r.c.map((q, j) => q ? cell(i + 1, j, q[0], q[1]) : '').join('')}</row>`).join('')}</sheetData>${o.filter ? `<autoFilter ref="${o.filter}"/>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${o.land ? 'landscape' : 'portrait'}" fitToHeight="0"/></worksheet>`;
+    const tr = d.lines.filter(l => l.kind !== 'cancel'), n = k => tr.filter(l => l.area === k).length;
+    const sum = [{ c:[['NG Nailart · ' + a.name, 1]], h:28 }, { c:[[fdL('Laporan ','Report ') + fdPeriod(), 8]] }, { c:[] },
+      { c:[[fdL('Klien','Clients'), 0], [+a.clients, 4]] }, { c:[['Treatment', 0], [tr.length, 4]] }, { c:[[fdL('Tangan','Hands'), 0], [n('hands'), 4]] }, { c:[[fdL('Kaki','Feet'), 0], [n('feet'), 4]] }, { c:[[fdL('Tangan + kaki','Hands + feet'), 0], [n('both'), 4]] },
+      { c:[[fdL('Cancel, DP hangus','Cancelled, DP forfeited'), 0], [+a.cancels, 4]] }, { c:[[fdL('Cancel, DP tidak hangus','Cancelled, DP not forfeited'), 0], [d.cancels.length, 4]] }, { c:[] },
+      ...s.rows.map(r => ({ c:[[r[0], 0], [Math.round(r[1]), 4]] })), { c:[[s.total[0], 6], [Math.round(s.total[1]), 7]] }, { c:[] },
+      { c:[[fdL('Klien bayar','Clients paid'), 0], [+a.revenue, 4]] }, { c:[[fdL('Diskon & promo ditanggung studio (tidak memotong fee)','Discounts & promos paid by the studio (not taken off the fee)'), 0], [+a.discounts, 4]] }];
+    const H = [fdL('No','No'), fdL('Tanggal','Date'), fdL('Klien','Client'), fdL('Tangan/kaki','Hands/feet'), fdL('Jenis','Type'), 'Treatment', fdL('Harga','Price'), fdL('Diskon','Discount'), fdL('Nilai diskon','Discount Rp'), fdL('Ditanggung','Carried by'), 'Promo/voucher', fdL('Nilai promo','Promo Rp'), fdL('Klien bayar','Client paid'), 'DP', 'Tip', fdL('Biaya studio','Studio costs'), own ? '%' : fdL('Rate %','Rate %'), own ? fdL('Bersih','Net') : 'Fee', fdL('Cara bayar','Paid by'), fdL('Catatan','Note')];
+    const body = d.lines.map((l, i) => { const cx = l.kind === 'cancel', its = cx ? [fdItems(l)] : removeFirst(l.items).map(q => fdName(q) + ' = ' + rupiah(q.amount));
+      return { h: Math.max(18, Math.max(its.length, Math.ceil(Math.max((l.discount_label || '').length, (l.voucher_label || '').length) / 24)) * 15 + 4), c:[[i + 1, 0], [serial(l.d), 5], [fdFull(l), 3], [cx ? '' : fdArea(l.area), 0], [cx ? 'Cancel' : l.kind === 'press_on' ? 'Press-on' : 'Treatment', 0], [its.join('\n'), 3], [+l.gross, 4], [l.discount_amount ? (l.discount_label || fdL('Diskon','Discount')) : '', 3], [l.discount_amount, 4], [l.discount_by === 'artist' ? 'Nail artist' : l.discount_by ? 'Studio' : '', 0], [l.voucher_label, 3], [l.voucher_amount, 4], [l.paid, 4], [l.dp, 4], [l.tip, 4], [Math.round(l.costs), 4], [cx ? 50 : own || l.rate == null ? '' : +l.rate, 0], [Math.round(l.fee), 4], [fdPay(l.pay_method), 0], [cx ? '' : l.note, 3]] }; });
+    const last = body.length + 1, S = (c, k) => [{ f:`SUM(${c}2:${c}${last})`, v: d.lines.reduce((t, l) => t + Math.round(+l[k] || 0), 0) }, 7];
+    const tot = { h:20, c:[['', 6], ['', 6], ['Total', 6], ['', 6], ['', 6], ['', 6], S('G','gross'), ['', 6], S('I','discount_amount'), ['', 6], ['', 6], S('L','voucher_amount'), S('M','paid'), S('N','dp'), S('O','tip'), S('P','costs'), ['', 6], S('R','fee'), ['', 6], ['', 6]] };
+    const det = sheet([{ h:22, c:H.map(h => [h, 2]) }, ...body, ...(body.length ? [tot] : [])], [5, 12, 24, 14, 11, 44, 13, 26, 13, 12, 26, 12, 13, 12, 11, 13, 8, 13, 11, 28], { freeze:true, land:true, filter:`A1:T${last}` });
+    const cxAll = [...d.lines.filter(l => l.kind === 'cancel').map(l => ({ d:l.d, n:fdFull(l), s:fdL('DP hangus','DP forfeited'), m:+l.gross, f:Math.round(l.fee), t:'' })), ...d.cancels.map(k => ({ d:k.d, n:fdFull(k), s:k.dp_result === 'none' ? fdL('DP tidak hangus','DP not forfeited') : '', m:0, f:0, t:[k.moved_to ? fdL('Pindah ke ','Moved to ') + k.moved_to : '', k.reason || ''].filter(Boolean).join(' · ') }))].sort((p, q) => p.d < q.d ? -1 : 1);
+    const can = sheet([{ h:22, c:[fdL('Tanggal','Date'), fdL('Klien','Client'), 'DP', fdL('Uang masuk','Money in'), own ? fdL('Bagian owner','Owner share') : 'Fee 50%', fdL('Catatan','Note')].map(h => [h, 2]) }, ...cxAll.map(k => ({ c:[[serial(k.d), 5], [k.n, 3], [k.s, 0], [k.m, 4], [k.f, 4], [k.t, 3]] }))], [13, 28, 20, 14, 14, 44]);
+    const font = (o = '') => `<font>${o}<name val="Calibri"/></font>`, xf = (f, fi, b, nf, al = '') => `<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" ${al}/></xf>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0;-#,##0;0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="5">${font('<sz val="11"/>')}${font('<b/><sz val="18"/>')}${font('<b/><sz val="11"/><color rgb="FFFFF7EF"/>')}${font('<b/><sz val="11"/>')}${font('<sz val="11"/><color rgb="FF6F6A66"/>')}</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF111111"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6ECE2"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE9E0D6"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">${xf(0,0,1,0)}${xf(1,0,0,0)}${xf(2,2,0,0,'wrapText="1"')}${xf(0,0,1,0,'wrapText="1"')}${xf(0,0,1,164)}${xf(0,0,1,165,'horizontal="left"')}${xf(3,3,0,0)}${xf(3,3,0,164)}${xf(4,0,0,0)}</cellXfs></styleSheet>`;
+    const names = [fdL('Ringkasan','Summary'), 'Detail', 'Cancel'], X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/';
+    return fdZip([
+      ['[Content_Types].xml', `${X}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${[1,2,3].map(i => `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+      ['_rels/.rels', `${X}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `${X}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${names.map((q, i) => `<sheet name="${q}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Detail!$A$1:$T$${last}</definedName></definedNames></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${P}relationships">${[1,2,3].map(i => `<Relationship Id="rId${i}" Type="${R}/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId4" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', sheet(sum, [58, 18])], ['xl/worksheets/sheet2.xml', det], ['xl/worksheets/sheet3.xml', can]]);
+  }
+  // ---- PDF: A4 landscape, summary on top, then one row per client
+  async function fdPdf(){
+    await fdLib(); const { PDFDocument, StandardFonts, rgb } = window.PDFLib, d = FD.data, a = d.artist, own = a.role === 'Owner', s = fdSum();
+    const doc = await PDFDocument.create(), F = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
+    doc.setTitle(`${a.name} ${fdPeriod()}`);
+    const C = h => rgb(parseInt(h.slice(0,2),16)/255, parseInt(h.slice(2,4),16)/255, parseInt(h.slice(4),16)/255), ink = C('111111'), mute = C('6F6A66'), line = C('E9E0D6'), rose = C('B0566A'), cream = C('FFF7EF'), tint = C('F6ECE2');
+    const okCh = new Set(F.getCharacterSet()); // the built-in font has no emoji
+    const t = v => Array.from(String(v ?? '').replace(/−/g, '-').normalize('NFC')).filter(ch => okCh.has(ch.codePointAt(0))).join('').trim();
+    const W = 841.89, HH = 595.28, M = 34; let pg, y;
+    const put = (v, x, yy, sz, f = F, c = ink) => pg.drawText(t(v), { x, y:yy, size:sz, font:f, color:c }), right = (v, x, yy, sz, f = F, c = ink) => put(v, x - f.widthOfTextAtSize(t(v), sz), yy, sz, f, c);
+    const wrap = (v, w, sz, f = F) => { const out = []; let cur = ''; for (const word of t(v).split(/\s+/).filter(Boolean)){ const nx = cur ? cur + ' ' + word : word; if (f.widthOfTextAtSize(nx, sz) > w && cur){ out.push(cur); cur = word; } else cur = nx; } if (cur) out.push(cur); return out; };
+    const cols = [[fdL('Tgl','Date'), 40], [fdL('Klien','Client'), 104], ['Treatment', 222], [fdL('Harga','Price'), 58, 1], [fdL('Diskon & promo','Discounts & promos'), 164], [fdL('Klien bayar','Client paid'), 62, 1], [fdL('Biaya studio','Studio costs'), 62, 1], [own ? fdL('Bersih','Net') : 'Fee', 62, 1]];
+    const X = []; cols.reduce((p, c) => { X.push(p); return p + c[1]; }, M);
+    const page = () => { pg = doc.addPage([W, HH]); y = HH - M; };
+    const head = () => { pg.drawRectangle({ x:M, y:y - 18, width:W - 2*M, height:18, color:ink }); cols.forEach((c, i) => c[2] ? right(c[0], X[i] + c[1] - 5, y - 12.5, 8, B, cream) : put(c[0], X[i] + 5, y - 12.5, 8, B, cream)); y -= 18; };
+    page();
+    put('NG NAILART', M, y - 8, 8, B, mute); put(a.name, M, y - 32, 22, B); put(fdL('Laporan ','Report ') + fdPeriod(), M, y - 48, 11, F, mute);
+    const tr = d.lines.filter(l => l.kind !== 'cancel'), n = k => tr.filter(l => l.area === k).length;
+    [[fdL('Klien','Clients'), a.clients], ['Treatment', tr.length], [fdL('Tangan','Hands'), n('hands')], [fdL('Kaki','Feet'), n('feet')], [fdL('Tangan + kaki','Hands + feet'), n('both')], ['Cancel', (+a.cancels) + d.cancels.length]].forEach((k, i) => { put(k[0], M, y - 72 - i*14, 9.5, F, mute); right(String(k[1]), M + 150, y - 72 - i*14, 9.5, B); });
+    const sx = 470, ex = W - M; let sy = y - 10;
+    s.rows.forEach(r => { put(r[0], sx, sy, 9.5); right(fdRp(r[1]).replace('−','-'), ex, sy, 9.5); sy -= 15; });
+    pg.drawLine({ start:{ x:sx, y:sy + 9 }, end:{ x:ex, y:sy + 9 }, thickness:.8, color:ink }); sy -= 5; put(s.total[0], sx, sy, 12, B); right(fdRp(s.total[1]), ex, sy, 12, B); sy -= 18;
+    wrap(`${fdL('Klien bayar','Clients paid')} Rp ${rupiah(a.revenue)}.` + (+a.discounts ? ' ' + fdL(`Diskon dan promo Rp ${rupiah(a.discounts)} ditanggung studio, tidak memotong fee.`, `Rp ${rupiah(a.discounts)} of discounts and promos is paid by the studio, not taken off the fee.`) : ''), ex - sx, 8.5).forEach(q => { put(q, sx, sy, 8.5, F, mute); sy -= 11; });
+    y = Math.min(y - 160, sy - 8); head();
+    d.lines.forEach((l, i) => {
+      const cx = l.kind === 'cancel', L = [];
+      L[0] = [[fdDay(l.d, { day:'numeric', month:'short' }), F, ink]];
+      L[1] = [...wrap(fdFull(l), 94, 9, B).map(q => [q, B, ink]), [cx ? 'Cancel' : fdArea(l.area) + (l.kind === 'press_on' ? ' · press-on' : ''), F, cx ? rose : mute]];
+      L[2] = cx ? wrap(fdItems(l), 212, 8.5).map(q => [q, F, rose]) : removeFirst(l.items).flatMap(q => wrap(fdName(q), 160, 8.5).map((z, k) => [z, F, ink, k ? '' : rupiah(q.amount)]));
+      L[4] = [...(l.discount_amount ? [...wrap(`${l.discount_label || fdL('Diskon','Discount')}  -${rupiah(l.discount_amount)}`, 154, 8.5).map(q => [q, F, ink]), [fdBy(l), F, mute]] : []), ...(l.voucher_label ? wrap(`Promo: ${l.voucher_label}  ${l.voucher_amount ? '-' + rupiah(l.voucher_amount) : '(' + fdL('hadiah','gift') + ')'}`, 154, 8.5).map(q => [q, F, ink]) : [])];
+      L[5] = [[rupiah(l.paid), B, ink], ...(l.dp && !cx ? [['DP ' + rupiah(l.dp), F, mute]] : []), ...(l.pay_method ? [[fdPay(l.pay_method), F, mute]] : []), ...(l.tip ? [['+ tip ' + rupiah(l.tip), F, mute]] : [])];
+      L[3] = [[rupiah(l.gross), F, ink]]; L[6] = [[rupiah(l.costs), F, mute]]; L[7] = [[rupiah(l.fee), B, ink], ...(!own && !cx && l.rate != null ? [[+l.rate + '%', F, mute]] : [])];
+      const h = Math.max(...L.map(q => q.length)) * 11 + 10;
+      if (y - h < M + 14){ page(); head(); }
+      if (i % 2) pg.drawRectangle({ x:M, y:y - h, width:W - 2*M, height:h, color:cream });
+      L.forEach((q, j) => q.forEach((z, k) => { const yy = y - 13 - k*11, sz = j === 1 && z[1] === B ? 9 : 8.5; cols[j][2] ? right(z[0], X[j] + cols[j][1] - 5, yy, sz, z[1], z[2]) : put(z[0], X[j] + 5, yy, sz, z[1], z[2]); if (z[3]) right(z[3], X[j] + cols[j][1] - 12, yy, sz, F, mute); }));
+      y -= h; pg.drawLine({ start:{ x:M, y }, end:{ x:W - M, y }, thickness:.5, color:line });
+    });
+    if (y - 22 < M + 14) page();
+    const T = k => d.lines.reduce((q, l) => q + (+l[k] || 0), 0);
+    pg.drawRectangle({ x:M, y:y - 22, width:W - 2*M, height:22, color:tint }); put('Total', X[1] + 5, y - 14.5, 9.5, B);
+    [[3,'gross'],[5,'paid'],[6,'costs'],[7,'fee']].forEach(([j, k]) => right(rupiah(T(k)), X[j] + cols[j][1] - 5, y - 14.5, 9.5, B));
+    const td = T('discount_amount') + T('voucher_amount'); if (td) put('-' + rupiah(td), X[4] + 5, y - 14.5, 9.5, B); y -= 22;
+    if (d.cancels.length){
+      if (y - 34 - d.cancels.length*14 < M + 14) page();
+      y -= 24; put(fdL('Cancel tanpa DP hangus (tidak ada uang masuk)','Cancelled, DP not forfeited (no income)'), M, y, 10, B); y -= 15;
+      d.cancels.forEach(k => { if (y < M + 16){ page(); y -= 12; } put(`${fdDay(k.d, { day:'numeric', month:'short' })}   ${fdFull(k)}`, M, y, 9); put(fdCxNote(k).slice(0, 110), M + 220, y, 9, F, mute); y -= 14; });
+    }
+    doc.getPages().forEach((p, i, all) => { pg = p; put(`NG Nailart · ${a.name} · ${fdPeriod()}`, M, 18, 7.5, F, mute); right(`${i + 1} / ${all.length}`, W - M, 18, 7.5, F, mute); });
+    return new Blob([await doc.save()], { type:'application/pdf' });
+  }
+  async function fdDownload(kind, btn){
+    const old = btn.textContent; btn.disabled = true; btn.textContent = fdL('Menyiapkan…','Preparing…');
+    try {
+      const blob = kind === 'pdf' ? await fdPdf() : fdXlsx(), name = `${fdL('Laporan','Report')} ${FD.data.artist.name} ${FD.ym || FD.from.slice(0,4)}.${kind}`, file = new File([blob], name, { type: blob.type });
+      if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file] }); return; } catch(e){ if (e.name === 'AbortError') return; } }
+      const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000);
+    } catch(e){ alert(e.message || e); } finally { btn.disabled = false; btn.textContent = old; }
+  }
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-findetail]'); if (o){ const [f, t] = finRange(); return fdOpen(o.dataset.findetail, f, t, FIN_P === 'year' ? null : f.slice(0, 7)); }
+    if (e.target.closest('[data-fdx]')){ FD = null; document.querySelectorAll('.fdOv').forEach(q => q.remove()); document.body.style.overflow = ''; return; }
+    const m = e.target.closest('[data-fdm]'); if (m && FD){ const [yy, mm] = FD.ym.split('-').map(Number), [f, t] = monthRange(yy, mm - 1 + (+m.dataset.fdm)); return fdOpen(FD.id, f, t, f.slice(0, 7)); }
+    const p = e.target.closest('[data-fdf]'); if (p && FD){ const ov = document.querySelector('.fdOv'), top = ov.scrollTop; FD_F = p.dataset.fdf; fdDraw(); ov.scrollTop = top; return; }
+    const dl = e.target.closest('[data-fddl]'); if (dl && FD && FD.data) fdDownload(dl.dataset.fddl, dl);
+  });
   document.addEventListener('click', async e => {
     const p = e.target.closest('[data-finp]'); if (p) { FIN_P = p.dataset.finp; document.getElementById('finMonth').value = ''; return loadFinance(); }
     const sv = e.target.closest('[data-ratesave]');
