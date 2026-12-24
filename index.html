@@ -4696,10 +4696,10 @@ async function loadHomeLog(){
     const all = isOwnerOrAdmin;
     let qa = sb.from('ngd_appointments').select('id,client_id,client_name,artist_id,artist_name,appt_date,start_min,summary,services,dp_amount,for_person,for_name').eq('status','confirmed').gte('appt_date', from).lte('appt_date', t);
     let qo = sb.from('ngd_schedule_overrides').select('id,client_id,artist_id,odate,omin,label,for_person').eq('is_open', false).not('client_id','is',null).gte('odate', from).lte('odate', t);
-    const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip,for_person').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
+    const qt = sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip,for_person,order_type').neq('status','cancelled').gte('treatment_date', from).lte('treatment_date', t);
     if (!all){ qa = qa.eq('artist_id', currentUser.id); qo = qo.eq('artist_id', currentUser.id); }
     const [ra, ro, rt] = await Promise.all([qa, qo, qt]);
-    const trByKey = new Map((rt.data||[]).map(x => [x.client_id + '|' + x.treatment_date + '|' + (x.for_person || ''), x.id]));
+    const trByKey = new Map((rt.data||[]).filter(x => x.order_type !== 'cancel_dp').map(x => [x.client_id + '|' + x.treatment_date + '|' + (x.for_person || ''), x.id]));
     const trIds = [...trByKey.values()];
     const sent = new Set((rt.data||[]).filter(x => x.photos_skip).map(x => x.id)); // photo reminder removed by owner/admin
     if (trIds.length){ const rs = await sb.from('ngd_sets').select('treatment_id').in('treatment_id', trIds).not('sent_at','is',null); (rs.data||[]).forEach(x => sent.add(x.treatment_id)); }
