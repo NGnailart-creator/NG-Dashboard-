@@ -4634,7 +4634,7 @@ var APP_UPDATES = [
   { id:'2026-12-17-repair', date:'2026-12-17', page:'calendar', title:'Nail repair is now per nail',
     text:'Nail repair is now per nail. Check your time for ONE nail in Evaluasi → "Cek / ubah durasi treatment saya".' },
 ];
-var UNSEEN = { seen:{}, upd:{}, chitchat:0, knowledge:0 }, VISIT_SINCE = {}, UPD_SHOWN = {};
+var UNSEEN = { seen:{}, upd:{}, upd1:{}, chitchat:0, knowledge:0 }, VISIT_SINCE = {}, UPD_SHOWN = {}, SEEN_READY = false, UPD_COUNTED = {};
 function seenTag(page, created, updated, note){
   const since = VISIT_SINCE[page]; if (!since) return '';
   const st = 'display:inline-block; vertical-align:middle; margin-left:6px; font-family:Montserrat,sans-serif; font-size:8.5px; font-weight:700; letter-spacing:.08em; padding:2px 6px; border-radius:6px; color:#fff;';
@@ -4654,7 +4654,7 @@ function paintBadges(){
 }
 async function loadUnseen(){
   const { data, error } = await sb.rpc('ngd_unseen'); if (error || !data) return;
-  UNSEEN = { seen:{}, upd:{}, ...data };
+  UNSEEN = { seen:{}, upd:{}, upd1:{}, ...data }; for (const id in UPD_COUNTED){ if (UPD_COUNTED[id] === 2) UNSEEN.upd[id] = UNSEEN.upd[id] || 'x'; else UNSEEN.upd1[id] = UNSEEN.upd1[id] || 'x'; } SEEN_READY = true;
   for (const k of ['chitchat','knowledge']) if (!VISIT_SINCE[k]) VISIT_SINCE[k] = (UNSEEN.seen||{})[k];
   paintBadges();
   const cur = (document.querySelector('.navbtn.active') || {}).dataset; if (cur && cur.key) onPageSeen(cur.key, true);
@@ -4665,23 +4665,30 @@ function redrawSeen(k){
 }
 function showUpdNotes(k){
   const page = document.getElementById('page-' + k); if (!page) return;
-  const list = updOpen().filter(u => u.page === k).concat(UPD_SHOWN[k] || []);
+  const list = UPD_SHOWN[k] || [];
   const ids = [...new Set(list.map(u => u.id))], items = ids.map(id => APP_UPDATES.find(u => u.id === id));
   page.querySelector('.updnote')?.remove();
   if (!items.length) return;
   page.insertAdjacentHTML('afterbegin', `<div class="card updnote" style="border:1px solid #B0566A;">
     <div class="eyebrow" style="color:#B0566A;">✦ New in the dashboard</div>
     ${items.map(u => `<div style="margin-top:6px;"><b style="font-size:13px;">${esc(u.title)}</b><div style="font-size:12px; line-height:1.5; margin-top:2px;">${esc(u.text)}</div></div>`).join('')}
-    <div style="font-size:10px; color:var(--muted); margin-top:8px;">This note disappears the next time you open this page.</div></div>`);
+    <div style="font-size:10px; color:var(--muted); margin-top:8px;">${items.every(u => UPD_COUNTED[u.id] === 2) ? 'Last time this shows.' : 'Shows one more time.'}</div></div>`);
   UPD_SHOWN[k] = items;
 }
 async function onPageSeen(k, quiet){
-  const newUpd = updOpen().filter(u => u.page === k);
-  if (newUpd.length){ UPD_SHOWN[k] = newUpd; for (const u of newUpd){ UNSEEN.upd[u.id] = new Date().toISOString(); sb.rpc('ngd_mark_seen', { p_page: 'upd:' + u.id }); } }
+  // each update note shows on 2 page opens, then it's gone (saved per person on the server)
+  let newUpd = [];
+  if (SEEN_READY && (!quiet || !UPD_SHOWN[k])){
+    newUpd = updOpen().filter(u => u.page === k);
+    UPD_SHOWN[k] = newUpd;
+    for (const u of newUpd){ const now = new Date().toISOString();
+      if (UNSEEN.upd1[u.id]){ UNSEEN.upd[u.id] = now; UPD_COUNTED[u.id] = 2; sb.rpc('ngd_mark_seen', { p_page: 'upd:' + u.id }).then(()=>{},()=>{}); }
+      else { UNSEEN.upd1[u.id] = now; UPD_COUNTED[u.id] = 1; sb.rpc('ngd_mark_seen', { p_page: 'upd1:' + u.id }).then(()=>{},()=>{}); } }
+  }
   if (k in VISIT_SINCE && (UNSEEN[k] > 0 || !quiet)){
     VISIT_SINCE[k] = (UNSEEN.seen||{})[k] || VISIT_SINCE[k];
     UNSEEN[k] = 0; const now = new Date().toISOString(); UNSEEN.seen[k] = now;
-    sb.rpc('ngd_mark_seen', { p_page: k }); redrawSeen(k);
+    sb.rpc('ngd_mark_seen', { p_page: k }).then(()=>{},()=>{}); redrawSeen(k);
   }
   if (!quiet || newUpd.length) showUpdNotes(k);
   paintBadges();
