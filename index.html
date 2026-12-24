@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224235501';
+(function(){ var B='20261224235502';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4745,7 +4745,8 @@ document.getElementById('topnav').addEventListener('click', e => { const b = e.t
   if (me.photo) return;
   const today = new Date().toISOString().slice(0,10);
   try { if (localStorage.getItem('ngd-photo-later') === today) return; } catch(_){}
-  const idl = currentLang === 'id', ov = document.createElement('div');
+  if (document.getElementById('npPop')) return; // the notification already asks
+  const idl = currentLang === 'id', ov = document.createElement('div'); ov.id = 'photoNudge';
   ov.style.cssText = 'position:fixed; inset:0; z-index:9998; background:rgba(17,17,17,.35); display:flex; align-items:center; justify-content:center; padding:20px;';
   ov.innerHTML = `<div style="background:var(--bg); border-radius:20px; padding:22px 18px; max-width:340px; width:100%; text-align:center;">
     <div style="width:72px; height:72px; border-radius:50%; background:var(--tint); margin:0 auto 12px; display:flex; align-items:center; justify-content:center; font-size:30px;">📷</div>
@@ -4777,7 +4778,8 @@ let NP_SHOWN = new Set();
 function npAuto(){
   if (document.getElementById('npPop') || document.getElementById('ciSheet')) return;
   const tf = document.getElementById('treatForm'); if (tf && tf.children.length) return;
-  const open = n => n.data && n.data.popup && !NP_SHOWN.has(n.id) && (n.data.form ? !n.data.answer : !n.read_at);
+  const noPh = document.getElementById('photoNudge') || (people.find(p => p.id === currentUser.id) || {}).photo; // profile_photo: skip when done or already being asked
+  const open = n => n.data && n.data.popup && !NP_SHOWN.has(n.id) && !(n.kind === 'profile_photo' && noPh) && (n.data.form ? !n.data.answer : !n.read_at);
   const x = NOTIFS.find(n => open(n) && n.kind === 'late_warning') || NOTIFS.find(open); if (x) npShow(x);
 }
 const NP_FU = { done:['Sudah','Done'], partly:['Sebagian','Partly'], not_yet:['Belum','Not yet'] };
@@ -4829,7 +4831,7 @@ function npShow(x){
     }
     const go = e.target.closest('[data-npgo]'); if (!go && !e.target.closest('[data-npx]')) return;
     ov.remove();
-    if (go) { const k = go.dataset.npgo; if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
+    if (go) { const k = go.dataset.npgo; if (k === 'photo') { showPage('team'); const pb = document.createElement('button'); pb.dataset.teamphoto = currentUser.id; pb.style.display = 'none'; document.body.appendChild(pb); pb.click(); pb.remove(); } else if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
     if (!x.read_at && !(d.form && !d.answer)) { x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); }
   });
 }
@@ -4935,6 +4937,7 @@ function renderTeam(){
       <div style="flex:1"><div style="font-weight:600; font-size:14px;">${esc(p.name)}</div>
       <div style="font-size:11.5px; color:var(--muted);">${esc(p.title || ROLE_LABEL[p.role] || p.role)}</div></div>
       ${can ? `<button class="btn-ghost tap" data-teamedit="${p.id}" style="font-size:10.5px; padding:5px 10px;">Edit</button>` : ''}</div>
+      ${!ph && p.id === currentUser.id ? `<button class="btn-primary tap" data-teamphoto="${p.id}" style="width:100%; margin-top:10px;">📷 ${currentLang === 'id' ? 'Tambah foto profil' : 'Add profile photo'}</button>` : ''}
       <div id="teamBio-${p.id}" style="font-size:12px; color:${p.bio ? 'var(--text)' : 'var(--muted)'}; margin-top:8px; padding-left:50px; white-space:pre-wrap;">${p.bio ? esc(p.bio) : (can ? 'No description yet — tap Edit to add one.' : '')}</div></div>`; }).join('');
 }
 document.addEventListener('click', async e => {
