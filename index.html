@@ -71,6 +71,8 @@
 .bktabs{display:flex;gap:6px;margin-top:12px;background:var(--tint);border-radius:999px;padding:4px}
 .bktabs button{flex:1;border:0;background:transparent;border-radius:999px;padding:8px;font:500 12px Montserrat,sans-serif;color:var(--muted)}
 .bktabs button.on{background:var(--text);color:var(--bg)}
+.bkmain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:12px;background:var(--tint);border-radius:999px;padding:4px}.bkmain button{border:0;background:transparent;border-radius:999px;padding:8px 2px;font:500 11.5px Montserrat,sans-serif;color:var(--muted);cursor:pointer;white-space:nowrap}.bkmain button.on{background:var(--text);color:var(--bg)}.bkmn:not(:empty){margin-left:4px;font-size:10.5px}.bkmn.hot{background:#B0566A;color:#fff;border-radius:999px;padding:0 6px}
+[data-bkpane='up'] .bktabs{background:transparent;padding:0;gap:16px;justify-content:flex-start}[data-bkpane='up'] .bktabs button{flex:none;padding:4px 0;border-radius:0;background:transparent;color:var(--muted)}[data-bkpane='up'] .bktabs button.on{background:transparent;color:var(--text);border-bottom:1.5px solid var(--text)}
 .bktabs span{font-size:10px;opacity:.75}
 .bkr{display:grid;grid-template-columns:46px 1fr auto;gap:10px;align-items:center;border:1px solid var(--hairline);border-radius:14px;padding:9px 10px;margin-top:8px;background:#fff;cursor:pointer}
 .bkd{text-align:center;border-right:1px solid var(--hairline);padding-right:8px;line-height:1.1}
@@ -86,7 +88,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224235502';
+(function(){ var B='20261225000500';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -646,7 +648,7 @@ pages.insertAdjacentHTML('beforeend', `
   </div>
   <div class="card">
     <div class="row" style="justify-content:space-between; align-items:center; gap:10px;">
-      <div data-info style="font-size:11.5px; color:var(--muted); line-height:1.45;"><b style="color:var(--text); font-weight:600;">Google Calendar</b> · bookings sync automatically to each artist's “NG – name” calendar. Edit bookings here, not there.</div>
+      <div style="font-size:13px; font-weight:600;">📅 Google Calendar <span style="font-weight:400; font-size:11px; color:var(--muted);">· edit bookings here, not there</span></div>
       <a class="btn-ghost tap" style="flex:none; font-size:11px; padding:7px 10px; text-decoration:none;" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">Open</a>
     </div>
   </div>
@@ -3872,7 +3874,7 @@ calPage.firstElementChild.insertAdjacentHTML('afterend', `
   <div class="card" id="bkReqCard"><div class="eyebrow">From the client website</div><div class="title">Booking requests</div><div id="bkReqList" style="margin-top:8px;"><div style="font-size:12px; color:var(--muted);">Loading…</div></div></div>
   <div class="card" id="bkWaitCard" style="display:none;"><div class="eyebrow">From the client website</div><div class="title">Waiting list</div><div id="bkWaitList" style="margin-top:8px;"></div></div>
   <div class="card" id="bkSchedCard">
-    <div class="eyebrow">Open & close times</div><div class="title">Schedule</div>
+    <div class="eyebrow" style="display:none;"></div><div class="title">Schedule</div>
     <div style="font-size:11px; color:var(--muted); margin-top:4px;">Tap a time to open or close it.</div>
     <div class="row" style="gap:6px; margin-top:10px;">
       <select id="bkSchArtist" style="flex:1;">${bookArtists().filter(a => isOwnerOrAdmin || a.id === currentUser.id).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
@@ -3909,7 +3911,7 @@ calPage.firstElementChild.insertAdjacentHTML('afterend', `
   [...card.children].slice(0, 3).forEach(k => head.appendChild(k)); card.insertBefore(head, body);
   const arrow = document.createElement('span'); arrow.style.cssText = 'float:right; font-size:13px; color:var(--muted); margin-top:-34px;'; head.appendChild(arrow);
   const sub = head.children[2];
-  const set = open => { body.style.display = open ? '' : 'none'; arrow.textContent = open ? '▾' : '▸'; sub.textContent = open ? 'Tap a time to open or close it.' : 'Tap to open the schedule.'; try { localStorage.setItem('ngd-sched-open', open ? '1' : ''); } catch(_){} };
+  const set = open => { body.style.display = open ? '' : 'none'; arrow.textContent = open ? '▾' : '▸'; sub.textContent = open ? 'Tap a time to open or close it.' : 'Open & close times'; try { localStorage.setItem('ngd-sched-open', open ? '1' : ''); } catch(_){} };
   let open = false; try { open = localStorage.getItem('ngd-sched-open') === '1'; } catch(_){}
   set(open); head.addEventListener('click', () => { open = !open; set(open); });
 })();
@@ -3929,6 +3931,26 @@ calPage.insertAdjacentHTML('beforeend', `<div class="card" id="cxlCard">
     <div class="row" style="gap:4px;"><button class="pill tap" data-cxlm="-1" style="padding:4px 10px;">‹</button><button class="pill tap" data-cxlm="1" style="padding:4px 10px;">›</button></div></div>
   <div id="cxlSum" style="font-size:11px; color:var(--muted); margin-top:4px;"></div>
   <div id="cxlList" style="margin-top:6px;"></div></div>`);
+// one Bookings card with tabs: Upcoming / Requests / Waiting / Cancelled
+function bkMainCount(k, n, hot){ const e = document.getElementById('bkMN-' + k); if (!e) return; e.textContent = n ? String(n) : ''; e.classList.toggle('hot', !!(hot && n)); }
+(function bkMerge(){
+  const up = calPage.firstElementChild; if (!up || up.dataset.merged) return; up.dataset.merged = '1';
+  up.querySelector('.eyebrow')?.remove();
+  const tabs = document.createElement('div'); tabs.className = 'bkmain';
+  tabs.innerHTML = [['up','Upcoming'],['req','Requests'],['wait','Waiting'],['cxl','Cancelled']].map(([k,l]) => `<button class="tap${k === 'up' ? ' on' : ''}" data-bkmain="${k}">${l}<span class="bkmn" id="bkMN-${k}"></span></button>`).join('');
+  up.querySelector('.title').after(tabs);
+  const pane = k => { const d = document.createElement('div'); d.dataset.bkpane = k; if (k !== 'up') d.style.display = 'none'; up.appendChild(d); return d; };
+  const pUp = pane('up'); pUp.append(up.querySelector('.bktabs'), document.getElementById('bkUpList'));
+  const pReq = pane('req'), rq = document.getElementById('bkReqCard'); pReq.append(document.getElementById('bkReqList')); rq.remove();
+  const pW = pane('wait'), wc = document.getElementById('bkWaitCard'); pW.append(document.getElementById('bkWaitList')); wc.remove();
+  const pC = pane('cxl'), cc = document.getElementById('cxlCard'); cc.querySelector('.eyebrow')?.remove(); const ct0 = document.getElementById('cxlTitle'); if (ct0) ct0.style.display = 'none';
+  while (cc.firstChild) pC.appendChild(cc.firstChild); cc.remove();
+  if (pC.firstElementChild) pC.firstElementChild.style.marginTop = '10px';
+})();
+document.addEventListener('click', e => { const t = e.target.closest('[data-bkmain]'); if (!t) return;
+  document.querySelectorAll('[data-bkmain]').forEach(b => b.classList.toggle('on', b === t));
+  document.querySelectorAll('[data-bkpane]').forEach(p => p.style.display = p.dataset.bkpane === t.dataset.bkmain ? '' : 'none'); });
+
 async function loadCancelLog(){
   const el = document.getElementById('cxlList'); if (!el) return;
   const pad = n => String(n).padStart(2,'0'), y = CXL_M.y, m = CXL_M.m;
@@ -3940,7 +3962,7 @@ async function loadCancelLog(){
   const { data, error } = await sb.rpc('ngd_cancel_log', { p_from: from, p_to: to });
   if (error){ el.innerHTML = `<div style="font-size:12px; color:var(--muted);">${esc(error.message)}</div>`; return; }
   const L = Array.isArray(data) ? data : [];
-  const nf = L.filter(x => x.forfeit > 0), byC = L.filter(x => x.by === 'client').length;
+  const nf = L.filter(x => x.forfeit > 0), byC = L.filter(x => x.by === 'client').length; if (cur) bkMainCount('cxl', L.length, false);
   document.getElementById('cxlSum').textContent = L.length ? `${mname} · ${L.length} cancelled · ${byC} by client · ${nf.length} DP forfeited${nf.length ? ' (Rp ' + rupiah(nf.reduce((a,x) => a + (+x.forfeit||0), 0)) + ')' : ''}` : mname;
   const dpTag = x => x.forfeit > 0 ? `<span class="tag" style="background:#b0525c; color:#fff;">DP forfeited · Rp ${rupiah(x.forfeit)}</span>`
     : x.dp_cx === 'none' ? '<span class="tag">DP not forfeited</span>'
@@ -3988,7 +4010,7 @@ function renderBkRequests(){
         <button class="btn-ghost tap" data-bkno="${a.id}" style="flex:1; font-size:11px; padding:7px;">Reject</button>
       </div>
       ${a.status==='awaiting_dp' ? `<div style="font-size:10px; color:var(--muted); margin-top:4px;">No proof yet. Approve only if the DP already arrived (e.g. sent via DM).</div>` : ''}
-    </div>`).join('') : '<div style="font-size:12px; color:var(--muted);">No requests waiting.</div>';
+    </div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No requests.</div>';
   const noDp = APPTS.filter(a => canManageAppt(a) && a.status === 'confirmed' && !dpDone(a))
     .sort((x,y) => (x.dp_status === 'none' ? 0 : 1) - (y.dp_status === 'none' ? 0 : 1) || (x.appt_date < y.appt_date ? -1 : x.appt_date > y.appt_date ? 1 : x.start_min - y.start_min));
   if (noDp.length){
@@ -4001,6 +4023,7 @@ function renderBkRequests(){
         <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:13px;">${esc(a.client_name||'Client')}</b><span class="tag" style="${a.dp_status === 'none' ? 'background:#B0566A; color:#fff;' : ''}">${a.dp_status === 'none' ? 'Belum DP' : 'Not checked'}</span></div>
         ${apptLine(a)}${dpPickerHtml(a)}</div>`).join('');
   }
+  bkMainCount('req', list.length + noDp.length, true);
   el.querySelectorAll('.bkProof').forEach(async box => {
     const { data } = await sb.storage.from(DP_BUCKET).createSignedUrl(box.dataset.proof, 3600);
     box.innerHTML = data ? `<a href="${data.signedUrl}" target="_blank"><img src="${data.signedUrl}" style="max-width:140px; max-height:180px; border-radius:10px; border:1px solid var(--hairline); display:block;"></a><div style="font-size:10px; color:var(--muted); margin-top:2px;">Tap to enlarge</div>` : '<span style="font-size:11px; color:#B0566A;">Could not load proof</span>';
@@ -4022,8 +4045,8 @@ document.addEventListener('click', e => {
   const r = e.target.closest('[data-bkrow]'); if (r && !e.target.closest('.bkx')){ BK_OPEN = BK_OPEN === r.dataset.bkrow ? null : r.dataset.bkrow; renderBkUpcoming(); }
 });
 function bkDpChip(a){
-  if (DP_RECV[a.dp_status]) return `<span class="bkdp">✓ DP ${({ig:'IG', website:'web', personal:'cash'})[a.dp_status]}</span>`;
-  if (a.proof_path || a.proof_deleted_at) return '<span class="bkdp">✓ DP web</span>';
+  if (DP_RECV[a.dp_status]) return `<span class="bkdp" title="DP via ${({ig:'Instagram', website:'website', personal:'cash'})[a.dp_status]}">DP ✓</span>`;
+  if (a.proof_path || a.proof_deleted_at) return '<span class="bkdp" title="DP via website">DP ✓</span>';
   if (a.dp_status === 'none') return '<span class="bkdp no">Belum DP</span>';
   return '<span class="bkdp wait">DP ?</span>';
 }
@@ -4033,10 +4056,9 @@ async function loadWaitlist(){
   WAITL = Array.isArray(data) ? data : []; renderWaitlist();
 }
 function renderWaitlist(){
-  const card = document.getElementById('bkWaitCard'), el = document.getElementById('bkWaitList'); if (!card || !el) return;
-  card.style.display = WAITL.length ? '' : 'none';
+  const el = document.getElementById('bkWaitList'); if (!el) return; bkMainCount('wait', WAITL.length, true);
   const mon = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', {month:'long'});
-  el.innerHTML = `<div data-info style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">Clients who couldn't find a time. Tap Done after you've told them in DM.</div>` + WAITL.map(w => `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
+  el.innerHTML = (WAITL.length ? '' : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">Nobody waiting.</div>') + WAITL.map(w => `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
     <div class="row" style="justify-content:space-between; align-items:center; gap:8px;"><b style="font-weight:600; font-size:13px;">${esc(w.client||'—')}</b>
       <span class="tag" style="${w.kind === 'cancel' ? 'background:#b0525c; color:#fff;' : ''}">${w.kind === 'cancel' ? 'If someone cancels' : esc(mon(w.month)) + ' slots'}</span></div>
     <div style="font-size:11px; color:var(--muted); margin-top:2px;">with ${esc(w.artist||'')}${w.summary ? ' · ' + esc(w.summary) : ''} · ${new Date(w.at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}</div>
@@ -4071,10 +4093,10 @@ function renderBkUpcoming(){
         ${a.proof_path ? `<button class="btn-ghost tap" data-proofview="${esc(a.proof_path)}" style="width:100%; margin-top:8px; font-size:12px;">🧾 Check transfer proof</button>` : a.proof_deleted_at ? `<div style="font-size:10.5px; color:var(--muted); margin-top:6px;">🧾 Transfer proof was checked and removed on ${new Date(a.proof_deleted_at).toLocaleDateString('en-GB',{day:'numeric', month:'short'})}</div>` : a.dp_status === 'website' ? `<div style="font-size:10.5px; color:#9A6B1F; margin-top:6px;">🧾 No transfer proof was uploaded on the website. The DP was ticked by hand, so check the bank transfer.</div>` : ''}
         ${dpStatusHtml(a)}${canManageAppt(a) ? `<div style="text-align:right; margin-top:6px;"><span class="tap" data-bkresched="${a.id}" style="cursor:pointer; font-size:11px; color:var(--text); text-decoration:underline; margin-right:14px;">↻ Reschedule</span><span class="tap" data-bkcancel="${a.id}" style="cursor:pointer; font-size:11px; color:var(--muted); text-decoration:underline;">Cancel booking</span></div>` : ''}${bkReschedHist(a)}</div>` : ''}
     </div>`; };
-  el.innerHTML = list.length ? list.map(row).join('') + '<div style="font-size:10px; color:var(--muted); text-align:center; margin-top:6px;">Tap a booking for details</div>'
+  el.innerHTML = list.length ? list.map(row).join('')
     : `<div style="font-size:12px; color:var(--muted); padding:10px 0;">${BK_TAB === 'week' ? 'No bookings this week.' : 'Nothing booked after this week yet.'}</div>`;
   const canc = APPTS.filter(a => a.status === 'cancelled' && a.cancelled_at && (isOwnerOrAdmin || a.artist_id === currentUser.id) && (Date.now() - new Date(a.cancelled_at)) < 14*864e5);
-  if (canc.length) el.innerHTML += `<div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:14px 0 2px;">Recently cancelled</div>` + canc.map(a => `<div class="row" style="justify-content:space-between; font-size:11.5px; padding:6px 0; border-top:1px solid var(--hairline); opacity:.75;"><span><s>${esc(a.client_name||'—')}</s> · ${dayLabel(a.appt_date)} ${minToHM(a.start_min)}</span><span class="tag" style="font-size:9px;">${a.cancel_kind === 'reschedule' ? 'Reschedule' : 'Cancelled'} · ${a.cancelled_by === 'team' ? esc(a.cancelled_by_name || 'team') : 'client'}</span></div>`).join('');
+  if (false && canc.length) el.innerHTML += `<div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:14px 0 2px;">Recently cancelled</div>` + canc.map(a => `<div class="row" style="justify-content:space-between; font-size:11.5px; padding:6px 0; border-top:1px solid var(--hairline); opacity:.75;"><span><s>${esc(a.client_name||'—')}</s> · ${dayLabel(a.appt_date)} ${minToHM(a.start_min)}</span><span class="tag" style="font-size:9px;">${a.cancel_kind === 'reschedule' ? 'Reschedule' : 'Cancelled'} · ${a.cancelled_by === 'team' ? esc(a.cancelled_by_name || 'team') : 'client'}</span></div>`).join('');
 }
 let BK_MONTH = (() => { const d = new Date(); return {y:d.getFullYear(), m:d.getMonth()}; })();
 const bkArtistName = () => (people.find(p => p.id === document.getElementById('bkSchArtist').value) || {}).name || '';
@@ -4672,7 +4694,7 @@ function showUpdNotes(k){
   page.insertAdjacentHTML('afterbegin', `<div class="card updnote" style="border:1px solid #B0566A;">
     <div class="eyebrow" style="color:#B0566A;">✦ New in the dashboard</div>
     ${items.map(u => `<div style="margin-top:6px;"><b style="font-size:13px;">${esc(u.title)}</b><div style="font-size:12px; line-height:1.5; margin-top:2px;">${esc(u.text)}</div></div>`).join('')}
-    <div style="font-size:10px; color:var(--muted); margin-top:8px;">${items.every(u => UPD_COUNTED[u.id] === 2) ? 'Last time this shows.' : 'Shows one more time.'}</div></div>`);
+    <div style="font-size:10px; color:var(--muted); margin-top:8px;"></div></div>`);
   UPD_SHOWN[k] = items;
 }
 async function onPageSeen(k, quiet){
