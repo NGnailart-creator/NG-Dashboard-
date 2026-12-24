@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224234000';
+(function(){ var B='20261224235500';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -3348,7 +3348,8 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
           <div style="font-size:11px; color:var(--muted); margin-top:8px; line-height:1.5;">${fdL('Klien bayar','Clients paid')} Rp ${rupiah(a.revenue)}.${+a.discounts ? ' ' + fdL(`Diskon dan promo Rp ${rupiah(a.discounts)} ditanggung studio, tidak memotong fee.`, `Rp ${rupiah(a.discounts)} of discounts and promos is paid by the studio and doesn't reduce the fee.`) : ''}</div>
           ${a.missing_rate && a.role !== 'Owner' ? `<div style="font-size:11px; color:#B0566A; margin-top:6px;">${fdL('Persentase fee belum diatur, jadi fee masih Rp 0.','No commission rate set yet, so the fee is still Rp 0.')}</div>` : ''}
           ${d.pending ? `<div style="font-size:11px; color:#B0566A; margin-top:6px;">${d.pending} ${fdL('treatment belum dikonfirmasi, belum dihitung.','treatment(s) waiting for confirmation, not counted yet.')}</div>` : ''}
-          <div class="row" style="gap:8px; margin-top:14px;"><button class="btn-primary tap" data-fddl="pdf" style="flex:1; padding:11px;">${fdL('Download PDF','Download PDF')}</button><button class="btn-ghost tap" data-fddl="xlsx" style="flex:1; padding:11px;">${fdL('Download Excel','Download Excel')}</button></div></div>
+          <button class="btn-primary tap" data-fddl="pic" style="width:100%; margin-top:14px; padding:12px;">${fdL('Simpan sebagai gambar','Save as picture')}</button>
+          <div class="row" style="gap:8px; margin-top:8px;"><button class="btn-ghost tap" data-fddl="pdf" style="flex:1; padding:10px;">PDF</button><button class="btn-ghost tap" data-fddl="xlsx" style="flex:1; padding:10px;">Excel</button></div></div>
         <div class="card"><div class="eyebrow">${fdL('Klien satu per satu','Client by client')}</div>
           <div class="row" style="gap:6px; flex-wrap:wrap; margin:10px 0;">${pills.map(p => `<button class="pill tap${FD_F === p[0] ? ' active' : ''}" data-fdf="${p[0]}">${esc(p[1])} ${p[2]}</button>`).join('')}</div>
           ${list.map(fdRowHtml).join('') || (FD_F === 'cancel' && d.cancels.length ? '' : `<div style="font-size:12px; color:var(--muted);">${fdL('Belum ada treatment di bulan ini.','No treatments this month yet.')}</div>`)}
@@ -3451,12 +3452,60 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     doc.getPages().forEach((p, i, all) => { pg = p; put(`NG Nailart · ${a.name} · ${fdPeriod()}`, M, 18, 7.5, F, mute); right(`${i + 1} / ${all.length}`, W - M, 18, 7.5, F, mute); });
     return new Blob([await doc.save()], { type:'application/pdf' });
   }
+  // ---- pictures: phone-width pages (1080 px), easy to read and send in WhatsApp
+  async function fdPics(){
+    const d = FD.data, a = d.artist, own = a.role === 'Owner', s = fdSum(), W = 1080, M = 56, R = W - M, MAXH = 2300, ink = '#111111', mute = '#6F6A66', rose = '#B0566A';
+    const fam = 'Montserrat, Helvetica, Arial, sans-serif', ft = (sz, w = 400) => `${w} ${sz}px ${fam}`;
+    try { await Promise.all([300, 400, 500, 600].map(w => document.fonts.load(ft(30, w)))); } catch(e){}
+    const m = document.createElement('canvas').getContext('2d');
+    const wrap = (v, w, f) => { m.font = f; const out = []; let cur = ''; for (const q of String(v ?? '').split(/\s+/).filter(Boolean)){ const nx = cur ? cur + ' ' + q : q; if (cur && m.measureText(nx).width > w){ out.push(cur); cur = q; } else cur = nx; } if (cur) out.push(cur); return out; };
+    // a block = { h, ops:[fn(g, y)] } so nothing is ever cut in half between two pictures
+    const text = (v, x, y, f, c, al) => (g, y0) => { g.font = f; g.fillStyle = c || ink; g.textAlign = al || 'left'; g.fillText(v, x, y0 + y); };
+    const kv = (b, l, v, o = {}) => { const f = ft(o.sz || 27, o.w || 400), c = o.c || ink, x = o.x || M, r = o.r || R, lh = (o.sz || 27) * 1.4; m.font = f; const vw = m.measureText(v).width, ls = wrap(l, r - x - vw - 30, f); ls.forEach((q, i) => b.ops.push(text(q, x, b.h + lh * (i + .78), f, c))); b.ops.push(text(v, r, b.h + lh * .78, f, c, 'right')); b.h += lh * Math.max(1, ls.length) + 4; };
+    const rule = (b, c, x = M, r = R) => { const y = b.h + 8; b.ops.push((g, y0) => { g.fillStyle = c; g.fillRect(x, y0 + y, r - x, 2); }); b.h += 20; };
+    const tr = d.lines.filter(l => l.kind !== 'cancel'), n = k => tr.filter(l => l.area === k).length, blocks = [];
+    const top = { h:0, ops:[] };
+    top.ops.push(text(fdPeriod(), M, 30, ft(28), mute), text(a.name, M, 96, ft(58, 600))); top.h = 130;
+    [[a.clients, fdL('klien','clients')], [tr.length, 'treatment' + fdL('', 's')], [(+a.cancels) + d.cancels.length, 'cancel']].forEach((q, i) => { const w = (R - M - 32) / 3, x = M + i * (w + 16); top.ops.push((g, y0) => { g.fillStyle = '#F6ECE2'; g.beginPath(); if (g.roundRect) g.roundRect(x, y0 + 130, w, 126, 24); else g.rect(x, y0 + 130, w, 126); g.fill(); }, text(String(q[0]), x + 26, 194, ft(44, 600)), text(q[1], x + 26, 232, ft(24), mute)); });
+    top.h = 276; const ar = `${fdL('Tangan','Hands')} ${n('hands')} · ${fdL('Kaki','Feet')} ${n('feet')}${n('both') ? ' · ' + fdL('Tangan + kaki','Hands + feet') + ' ' + n('both') : ''}`; top.ops.push(text(ar, M, top.h + 26, ft(25), mute)); top.h += 56;
+    s.rows.forEach(r => kv(top, r[0], fdRp(r[1]))); rule(top, ink); kv(top, s.total[0], fdRp(s.total[1]), { sz:36, w:600 }); top.h += 10;
+    wrap(`${fdL('Klien bayar','Clients paid')} Rp ${rupiah(a.revenue)}.` + (+a.discounts ? ' ' + fdL(`Diskon dan promo Rp ${rupiah(a.discounts)} ditanggung studio, tidak memotong fee.`, `Rp ${rupiah(a.discounts)} of discounts and promos is paid by the studio and doesn't reduce the fee.`) : ''), R - M, ft(24)).forEach(q => { top.ops.push(text(q, M, top.h + 24, ft(24), mute)); top.h += 34; });
+    blocks.push(top);
+    d.lines.forEach(l => {
+      const b = { h:0, ops:[] }, cx = l.kind === 'cancel', X = M + 104, g2 = { x:X, c:mute, sz:25 }; rule(b, '#E9E0D6'); b.h += 6; const y = b.h;
+      b.ops.push(text(String(+l.d.slice(8)), M + 32, y + 36, ft(38, 600), ink, 'center'), text(fdDay(l.d, FD.ym ? { weekday:'short' } : { month:'short' }), M + 32, y + 66, ft(22), mute, 'center'));
+      kv(b, fdFull(l), 'Rp ' + rupiah(l.paid), { x:X, w:600, sz:30 });
+      kv(b, cx ? 'Cancel' : [fdArea(l.area), l.kind === 'press_on' ? 'Press-on' : '', l.dp ? 'DP ' + rupiah(l.dp) : '', fdPay(l.pay_method)].filter(Boolean).join(' · '), (own ? fdL('bersih ','net ') : 'fee ') + rupiah(l.fee), { x:X, sz:25, c: cx ? rose : mute, w:500 }); b.h += 6;
+      if (cx) wrap(fdItems(l), R - X, ft(25)).forEach(q => { b.ops.push(text(q, X, b.h + 27, ft(25), ink)); b.h += 36; });
+      else removeFirst(l.items).forEach(i => kv(b, fdName(i), rupiah(i.amount), { x:X, sz:25 }));
+      if (l.discount_amount) kv(b, (l.discount_label || fdL('Diskon','Discount')) + ' (' + fdBy(l) + ')', '− ' + rupiah(l.discount_amount), { x:X, sz:25, c:rose });
+      if (l.voucher_label) kv(b, 'Promo: ' + l.voucher_label, l.voucher_amount ? '− ' + rupiah(l.voucher_amount) : fdL('hadiah','gift'), { x:X, sz:25, c:rose });
+      if (!cx) kv(b, fdL('Biaya studio','Studio costs'), '− ' + rupiah(l.costs), g2);
+      if (l.tip) kv(b, 'Tip', '+ ' + rupiah(l.tip), { x:X, sz:25 });
+      b.h += 12; blocks.push(b);
+    });
+    if (d.cancels.length){ const b = { h:0, ops:[] }; rule(b, ink); kv(b, fdL('Cancel tanpa DP hangus','Cancelled, DP not forfeited'), '', { w:600 }); d.cancels.forEach(k => { kv(b, fdDay(k.d, { day:'numeric', month:'short' }) + '  ' + fdFull(k), 'Rp 0', { sz:26 }); wrap(fdCxNote(k), R - M, ft(24)).forEach(q => { b.ops.push(text(q, M, b.h + 24, ft(24), mute)); b.h += 34; }); }); blocks.push(b); }
+    const T0 = 132, B0 = 80, pages = [[]]; let h = 0;
+    blocks.forEach(b => { if (h + b.h > MAXH - T0 - B0 && pages[pages.length - 1].length){ pages.push([]); h = 0; } pages[pages.length - 1].push(b); h += b.h; });
+    const out = [];
+    for (let i = 0; i < pages.length; i++){
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.ceil(T0 + B0 + pages[i].reduce((q, b) => q + b.h, 0)); const g = cv.getContext('2d');
+      g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#FFF7EF'; g.fillRect(0, 0, W, 92);
+      text('NG NAILART', M, 57, ft(26, 600))(g, 0); text(`${a.name} · ${fdPeriod()}`, R, 57, ft(24), mute, 'right')(g, 0);
+      let y = T0; pages[i].forEach(b => { b.ops.forEach(o => o(g, y)); y += b.h; });
+      text(`${i + 1} / ${pages.length}`, W / 2, cv.height - 28, ft(22), mute, 'center')(g, 0);
+      const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')); cv.width = cv.height = 0;
+      out.push(new File([blob], `${fdL('Laporan','Report')} ${a.name} ${FD.ym || FD.from.slice(0,4)}${pages.length > 1 ? ' - ' + (i + 1) : ''}.png`, { type:'image/png' }));
+    }
+    return out;
+  }
   async function fdDownload(kind, btn){
     const old = btn.textContent; btn.disabled = true; btn.textContent = fdL('Menyiapkan…','Preparing…');
+    const nm = `${fdL('Laporan','Report')} ${FD.data.artist.name} ${FD.ym || FD.from.slice(0,4)}`;
     try {
-      const blob = kind === 'pdf' ? await fdPdf() : fdXlsx(), name = `${fdL('Laporan','Report')} ${FD.data.artist.name} ${FD.ym || FD.from.slice(0,4)}.${kind}`, file = new File([blob], name, { type: blob.type });
-      if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file] }); return; } catch(e){ if (e.name === 'AbortError') return; } }
-      const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000);
+      const files = kind === 'pic' ? await fdPics() : [new File([kind === 'pdf' ? await fdPdf() : fdXlsx()], `${nm}.${kind}`, { type: kind === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })];
+      if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files })){ try { await navigator.share({ files }); return; } catch(e){ if (e.name === 'AbortError') return; } }
+      for (const f of files){ const l = document.createElement('a'); l.href = URL.createObjectURL(f); l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); await new Promise(r => setTimeout(r, 250)); }
     } catch(e){ alert(e.message || e); } finally { btn.disabled = false; btn.textContent = old; }
   }
   document.addEventListener('click', e => {
