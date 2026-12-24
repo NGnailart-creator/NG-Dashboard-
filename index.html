@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224115035';
+(function(){ var B='20261224231500';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4003,6 +4003,7 @@ function bkPartners(date, time, open){
   const me = (d.slots||[]).find(x => x.time === time); if (!me || me.group == null || me.group < 0) return [];
   return (d.slots||[]).filter(x => x.time !== time && x.group === me.group && !x.booked && x.open !== open);
 }
+function bkLeaveOpts(time){ const [h, m] = time.split(':').map(Number), b = h*60 + m; return [0, 30, 60, 90, 120].map(x => { const t = b + x; return String(Math.floor(t/60)).padStart(2,'0') + ':' + String(t%60).padStart(2,'0'); }); }
 function bkToggle(date, time, open){
   const who = bkArtistName(), when = `${dayLabel(date)} ${time.replace(':','.')}`;
   const partners = bkPartners(date, time, open);
@@ -4028,6 +4029,9 @@ function bkToggle(date, time, open){
       <div style="font-size:12px; font-weight:600; margin:12px 0 6px;">Or block it for</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>
       <input id="bkNoteX" placeholder="Note (optional) — e.g. 20 sets for @shop, Fida's cat-eye practice" style="width:100%; margin-top:8px; font-size:12px;">`}
+    ${!curSlot.booked && !/^Same session as /.test(curNote) ? `<div style="font-size:12px; font-weight:600; margin:14px 0 4px;">When do you leave?</div>
+      <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Clients must finish 30 minutes before. Earlier clients can stay longer if you leave later.</div>
+      <div class="row" style="gap:6px; flex-wrap:wrap;" id="bkLeave">${bkLeaveOpts(time).map(t => `<button class="pill tap" data-leave="${t}" style="font-size:11.5px; padding:6px 10px;${(curSlot.until || time) === t ? ' background:#111; color:#fff; border-color:#111;' : ''}">${t === time ? 'At ' + t.replace(':','.') : t.replace(':','.')}</button>`).join('')}</div>` : ''}
     ${partners.length ? `<label class="row" style="gap:8px; align-items:flex-start; margin-top:12px; padding:10px; background:var(--tint); border-radius:12px; font-size:12px;"><input type="checkbox" id="bkAlsoPair" style="width:auto; margin-top:2px;" ${!open || partners.every(p => p.label === 'Same session as ' + time.replace(':','.')) ? 'checked' : ''}>
       <span>Also ${open ? 'open' : 'close'} <b>${partners.map(p => p.time.replace(':','.')).join(' & ')}</b>?<br><span style="color:var(--muted); font-size:11px;">Same session as ${time.replace(':','.')}.</span></span></label>` : ''}
     <div class="row" style="gap:8px; margin-top:16px;"><button class="btn-ghost tap" id="bkTgCancel" style="flex:1;">Cancel</button><button class="btn-primary tap" id="bkTgOk" style="flex:1;">${open ? 'Open' : 'Close'}</button></div></div>`;
@@ -4102,6 +4106,13 @@ function bkToggle(date, time, open){
     });
     drawFor();
   }
+  let LEAVE = curSlot.until || time;
+  ov.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
+    LEAVE = b.dataset.leave;
+    ov.querySelectorAll('[data-leave]').forEach(x => { const on = x === b; x.style.background = on ? '#111' : ''; x.style.color = on ? '#fff' : ''; x.style.borderColor = on ? '#111' : ''; });
+    if (open){ const { error } = await sb.rpc('ngd_set_slot_until', { p_artist: document.getElementById('bkSchArtist').value, p_date: date, p_time: time, p_until: LEAVE });
+      if (error) return alert(error.message); renderBkMonth(); }
+  });
   ov.querySelector('#bkTgCancel').onclick = close;
   if (open){
     ov.querySelectorAll('[data-notereason]').forEach(b => b.onclick = () => { const inp = ov.querySelector('#bkEditNote'); const rest = inp.value.includes(' · ') ? inp.value.slice(inp.value.indexOf(' · ')) : ''; inp.value = b.dataset.notereason + rest; inp.focus(); });
@@ -4127,6 +4138,7 @@ function bkToggle(date, time, open){
     const artist = document.getElementById('bkSchArtist').value;
     const { error } = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: time, p_open: open, p_label: label, p_client: clientId });
     if (error){ btn.disabled = false; btn.textContent = open ? 'Open' : 'Close'; return alert(error.message); }
+    if (!open && LEAVE !== time){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
     if (!open && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
     const pLabel = !open && label ? (SEL.type === 'note' || (SEL.type === 'none' && label) ? label : `Same session as ${time.replace(':','.')}`) : null;
