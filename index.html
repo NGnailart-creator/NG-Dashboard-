@@ -88,7 +88,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261225001000';
+(function(){ var B='20261225001500';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4358,7 +4358,7 @@ function bkToggle(date, time, open){
   ov.addEventListener('click', e => { if (e.target === ov) close(); });
   { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { close(); openBookingForm({ client: curSlot.client_id || '', date, time }); }; }
   // who-is-it-for: search saved clients by name, Instagram or phone
-  let SEL = { type:'none' };
+  let SEL = { type:'none' }, REASON = '';
   const norm = v => String(v||'').toLowerCase().replace(/^@+/, '').trim(), digits = v => String(v||'').replace(/\D/g, '');
   const clientLabel = c => c.name + (c.instagram ? ' @' + String(c.instagram).replace(/^@+/, '') : '');
   const drawFor = () => {
@@ -4379,8 +4379,9 @@ function bkToggle(date, time, open){
       + (t ? row('data-fornew="1"', `<span style="width:28px; text-align:center; font-size:16px;">＋</span><span><b style="font-weight:600;">Save as new client</b><br><span style="font-size:10.5px; color:var(--muted);">Quick contact: name, Instagram, WhatsApp</span></span>`, false) : '')
       + `<div id="bkNewBox"></div>`
       + row('data-fornone="1"', `<span style="width:28px; text-align:center;">⊘</span><span>No client — just closing</span>`, eff === 'none');
-    ov.querySelectorAll('[data-forreason]').forEach(b => { const on = SEL.type === 'note' && SEL.label === b.dataset.forreason; b.style.background = on ? 'var(--text)' : ''; b.style.color = on ? 'var(--bg)' : ''; });
-    sel.innerHTML = eff === 'none' ? '' : `<div style="font-size:11.5px;">Closing for: <b>${esc(eff === 'text' && SEL.type === 'none' ? q.value.trim() : SEL.label)}</b>${SEL.type === 'client' ? ' <span style="color:var(--muted);">· linked to client card</span>' : ''}</div>`;
+    ov.querySelectorAll('[data-forreason]').forEach(b => { const on = REASON === b.dataset.forreason; b.style.background = on ? 'var(--text)' : ''; b.style.color = on ? 'var(--bg)' : ''; });
+    const who = eff === 'none' ? '' : (eff === 'text' && SEL.type === 'none' ? q.value.trim() : SEL.label);
+    sel.innerHTML = !who && !REASON ? '' : `<div style="font-size:11.5px;">Closing for: <b>${esc([REASON, who].filter(Boolean).join(' · '))}</b>${SEL.type === 'client' ? ' <span style="color:var(--muted);">· linked to client card</span>' : ''}</div>`;
   };
   if (!open){
     const q = ov.querySelector('#bkForQ');
@@ -4412,7 +4413,7 @@ function bkToggle(date, time, open){
         return;
       }
       const rb = e.target.closest('[data-forreason]');
-      if (rb){ SEL = SEL.type === 'note' && SEL.label === rb.dataset.forreason ? { type:'none' } : { type:'note', label: rb.dataset.forreason }; q.value = ''; drawFor(); return; }
+      if (rb){ REASON = REASON === rb.dataset.forreason ? '' : rb.dataset.forreason; drawFor(); return; }
       const bp = e.target.closest('[data-forperson]');
       if (bp){ const pp = PERSONS[bp.dataset.forperson]; if (pp){ SEL = { type:'client', id:pp.client_id, person:pp.id, label: pp.name }; q.value = pp.name; } drawFor(); return; }
       const b = e.target.closest('[data-forclient],[data-forfree],[data-fornone]'); if (!b) return;
@@ -4447,6 +4448,7 @@ function bkToggle(date, time, open){
       if (SEL.type === 'none' && q && q.value.trim()) SEL = { type:'text', label: q.value.trim() };
       if (SEL.type !== 'none') label = SEL.label;
       if (SEL.type === 'client') clientId = SEL.id;
+      if (REASON) label = label ? REASON + ' · ' + label : REASON;
       const note = (ov.querySelector('#bkNoteX') || {}).value ? ov.querySelector('#bkNoteX').value.trim() : '';
       if (note) label = label ? label + ' · ' + note : '📝 ' + note;
     }
@@ -4458,7 +4460,7 @@ function bkToggle(date, time, open){
     if (!open && LEAVE !== time){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
     if (!open && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
-    const pLabel = !open && label ? (SEL.type === 'note' || (SEL.type === 'none' && label) ? label : `Same session as ${time.replace(':','.')}`) : null;
+    const pLabel = !open && label ? (SEL.type === 'none' ? label : `Same session as ${time.replace(':','.')}`) : null;
     for (const p of also){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: p.time, p_open: open, p_label: pLabel, p_client: null }); if (r.error) alert(`${p.time}: ${r.error.message}`); }
     close(); renderBkMonth();
   };
