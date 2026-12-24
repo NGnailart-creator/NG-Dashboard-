@@ -88,7 +88,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261225001500';
+(function(){ var B='20261225001501';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4154,7 +4154,7 @@ function drawBkMonthNow(){
         return sep + (() => {
         if (sl.booked) return `<span title="${esc(sl.booked.client||'')} ${sl.booked.start}–${sl.booked.end}" style="background:var(--text); color:var(--bg); border-radius:8px; padding:5px 7px; font-size:11.5px; text-decoration:line-through; line-height:1.1; text-align:center;">${t}<br><span style="font-size:8px; text-decoration:none; display:inline-block;">${esc((sl.booked.client||'booked').split(' ')[0])}</span></span>`;
         return `<button class="tap" ${past ? 'disabled' : ''} data-bkslot="${sl.time}" data-date="${d.date}" data-open="${sl.open ? 1 : 0}" style="outline:${sl.pend ? '2px dashed #B0566A' : 'none'}; outline-offset:1px; border:1px solid ${sl.open ? 'var(--text)' : 'var(--hairline)'}; background:transparent; color:${sl.open ? 'var(--text)' : 'var(--muted)'}; border-radius:8px; padding:6px 8px; font-size:12px; font-weight:${sl.open ? 600 : 400}; text-decoration:${sl.open ? 'none' : 'line-through'}; cursor:pointer; line-height:1.15;">${t}${sl.default ? '' : '<sup style="font-size:7px;"> +</sup>'}${!sl.open && sl.label && !sl.pend ? '<br>' + (/^Same session as /.test(sl.label) ? `<div style="font-size:8.5px; font-weight:400; color:var(--muted); text-decoration:none; display:inline-block; white-space:nowrap;">↳ ${esc(sl.label.replace(/^Same session as /, ''))} session</div>` : `<div style="font-size:8.5px; font-weight:500; color:var(--text); text-decoration:none; display:inline-block; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(sl.label)}</div>`) : ''}</button>`; })(); }).join('')}</div>
-      ${past ? '' : `<span style="display:flex; flex-direction:column; align-items:center; gap:2px; flex:none;"><span class="tap" data-bkadd="${d.date}" title="Open another time" style="cursor:pointer; color:var(--muted); font-size:15px; line-height:1; padding:0 4px;">＋</span><span class="tap" data-bkcloseday="${d.date}" title="Close the whole day" style="cursor:pointer; color:var(--muted); font-size:14px; line-height:1; padding:0 4px;">⊘</span><span class="tap" data-bksess="${d.date}" title="Sessions for this day (e.g. 08/12)" style="cursor:pointer; color:${d.custom ? '#B0566A' : 'var(--muted)'}; font-size:13px; line-height:1; padding:0 4px;">⧉</span></span>`}${(d.cancelled||[]).length ? `<div style="flex-basis:100%; font-size:10px; color:#B0566A; padding-left:42px;">${d.cancelled.map(x => `↩ ${esc(x.client||'')} ${x.time} — ${x.kind === 'reschedule' ? 'cancelled to reschedule' : 'cancelled'} by ${x.by === 'team' ? esc(x.by_name || 'team') : 'client'} · ${new Date(x.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`).join('<br>')}</div>` : ''}</div>`; }).join('') + '</div>'
+      ${past ? '' : `<span style="display:flex; flex-direction:column; align-items:center; gap:2px; flex:none;"><span class="tap" data-bkadd="${d.date}" title="Open another time" style="cursor:pointer; color:var(--muted); font-size:15px; line-height:1; padding:0 4px;">＋</span><span class="tap" data-bkcloseday="${d.date}" title="Close the whole day" style="cursor:pointer; color:var(--muted); font-size:14px; line-height:1; padding:0 4px;">⊘</span><span class="tap" data-bksess="${d.date}" title="Sessions for this day (e.g. 08/12)" style="cursor:pointer; color:${d.custom ? '#B0566A' : 'var(--muted)'}; font-size:13px; line-height:1; padding:0 4px;">⧉</span></span>`}${(d.slots||[]).filter(x => x.training).map(x => `<div style="flex-basis:100%; font-size:11px; line-height:1.5; padding-left:42px;">📚 <b style="font-weight:600;">${x.time.replace(':','.')}</b> training ${trL('sama', 'with')} ${esc(x.training.host_id === document.getElementById('bkSchArtist').value ? x.training.with : x.training.host)}${x.training.note ? `<span style="color:var(--muted);"> · ${esc(x.training.note)}</span>` : ''}</div>`).join('')}${(d.cancelled||[]).length ? `<div style="flex-basis:100%; font-size:10px; color:#B0566A; padding-left:42px;">${d.cancelled.map(x => `↩ ${esc(x.client||'')} ${x.time} — ${x.kind === 'reschedule' ? 'cancelled to reschedule' : 'cancelled'} by ${x.by === 'team' ? esc(x.by_name || 'team') : 'client'} · ${new Date(x.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`).join('<br>')}</div>` : ''}</div>`; }).join('') + '</div>'
     : '<div style="font-size:11.5px; color:var(--muted);">No booking days this month.</div>';
 }
 async function openBookingForm(pre){
@@ -4290,6 +4290,16 @@ async function bkBulk(from, to, open){
   renderBkMonth();
 }
 const BLOCK_REASONS = ['💅 Press-on nails', '📚 Team training', '🌿 Personal / day off'];
+const TRAIN_REASON = '📚 Team training';
+// "training with who?" — linked training: closes the other person's time too and notifies them (RPC ngd_training_save)
+const trL = (id, en) => currentLang === 'id' ? id : en;
+const trPeople = hostId => people.filter(p => p.id !== hostId && ['Owner','Senior artist','Junior artist'].includes(p.role));
+function trPickHtml(hostId, sel){
+  const names = trPeople(hostId).filter(p => sel.has(p.id)).map(p => p.name).join(' & ');
+  return `<div style="background:var(--tint); border-radius:14px; padding:12px; margin-top:8px;"><div style="font-size:12px; font-weight:600; margin-bottom:8px;">${trL('Training sama siapa?', 'Training with who?')}</div>
+    <div class="row" style="gap:6px; flex-wrap:wrap;">${trPeople(hostId).map(p => `<button class="pill tap" data-trwith="${p.id}" style="font-size:12px; padding:8px 14px;${sel.has(p.id) ? ' background:#111; color:#fff; border-color:#111;' : ' background:#fff;'}">${esc(p.name)}</button>`).join('')}</div>
+    ${names ? `<div style="font-size:11px; color:var(--muted); margin-top:8px; line-height:1.5;">${trL(`Jadwal ${esc(names)} ikut ditutup · dapat notifikasi`, `${esc(names)}: schedule closes too · gets a notification`)}</div>` : ''}</div>`;
+}
 function blockReasonPanel(title, sub, onOk, okText){
   const ov = document.createElement('div');
   ov.style.cssText = 'position:fixed; inset:0; background:rgba(20,20,20,.45); z-index:9999; display:flex; align-items:flex-end; justify-content:center;';
@@ -4326,37 +4336,56 @@ function bkToggle(date, time, open){
   const partners = bkPartners(date, time, open);
   const curSlot = ((BK_MDATA.find(x => x.date === date) || {}).slots || []).find(x => x.time === time) || {};
   const curNote = curSlot.label || '';
+  // TRN = linked training on this time; trOnly = the time is closed just for it; trView = a nail artist looking at the owner's request
+  const TRN = open ? curSlot.training : null, trOnly = !!TRN && !curSlot.client_id, trView = trOnly && !isOwnerOrAdmin;
+  const trHost = TRN ? TRN.host_id : document.getElementById('bkSchArtist').value, TRW = new Set(TRN ? TRN.partners : []);
+  const trCard = !TRN ? '' : isOwnerOrAdmin
+    ? `<div style="font-size:13px; font-weight:600; margin:12px 0 0;">📚 Training ${trL('sama', 'with')} ${esc(TRN.host_id === document.getElementById('bkSchArtist').value ? TRN.with : TRN.host)}</div><div id="bkTrBox"></div>
+      <textarea id="bkTrNote" maxlength="300" placeholder="${trL('Catatan', 'Note')}" style="min-height:64px; margin-top:8px; font-size:16px;">${esc(TRN.note || '')}</textarea><button class="btn-primary tap" id="bkTrSave" style="width:100%; margin-top:8px;">${trL('Simpan & kabari', 'Save & notify')}</button>`
+    : `<div style="background:var(--tint); border-radius:14px; padding:14px; margin-top:12px;"><div style="font-size:11px; color:var(--muted);">${trL('Permintaan owner', 'Owner request')}</div><div style="font-size:14px; font-weight:600; margin-top:2px;">📚 Training ${trL('sama', 'with')} ${esc(TRN.host_id === currentUser.id ? TRN.with : TRN.host)}</div>
+      ${TRN.note ? `<div style="font-size:13px; line-height:1.55; margin-top:8px; white-space:pre-line;">${esc(TRN.note)}</div>` : ''}<div style="font-size:11px; color:var(--muted); margin-top:8px;">${trL('Ada pertanyaan? Tanya owner.', 'Questions? Ask the owner.')}</div></div>`;
   const ov = document.createElement('div');
   ov.style.cssText = 'position:fixed; inset:0; background:rgba(20,20,20,.45); z-index:9999; display:flex; align-items:flex-end; justify-content:center;';
   ov.innerHTML = `<div style="background:var(--bg,#FFF7EF); width:100%; max-width:480px; max-height:92vh; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:22px 22px 0 0; padding:20px 18px 26px; box-shadow:0 -10px 40px rgba(0,0,0,.18);">
     <div class="eyebrow">${open ? 'Closed time' : 'Close time'}</div>
     <div class="title" style="font-size:17px; margin-top:2px;">${esc(when)} · ${esc(who)}</div>
-    ${open && !/^Same session as /.test(curNote) ? `<button class="btn-primary tap" id="bkToBooking" style="width:100%; margin-top:12px;">📋 Add booking details</button>
+    ${trCard}
+    ${open && !trOnly && !/^Same session as /.test(curNote) ? `<button class="btn-primary tap" id="bkToBooking" style="width:100%; margin-top:12px;">📋 Add booking details</button>
       <div style="font-size:10.5px; color:var(--muted); margin-top:4px; text-align:center;">Services, duration &amp; DP for ${curSlot.client_id ? esc((clients.find(c => c.id === curSlot.client_id) || {}).name || 'this client') : 'this time'} — it becomes a full booking (black).</div>` : ''}
-    ${open ? `<div style="font-size:12px; font-weight:600; margin:10px 0 6px;">Note</div>
-      <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-notereason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>
+    ${open && !trOnly ? `<div style="font-size:12px; font-weight:600; margin:10px 0 6px;">Note</div>
+      <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-notereason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>${TRN ? '' : '<div id="bkTrBox"></div>'}
       <input id="bkEditNote" value="${esc(curNote)}" placeholder="Write a note — e.g. press-on order, training, client name" style="width:100%; margin-top:8px; font-size:12.5px;">
       <button class="btn-primary tap" id="bkSaveNote" style="width:100%; margin-top:8px;">Save note · keep closed</button>
       <div class="row" style="align-items:center; gap:10px; margin:16px 0 4px;"><div style="flex:1; height:1px; background:var(--hairline);"></div><span style="font-size:10.5px; color:var(--muted); letter-spacing:.12em;">OR OPEN IT AGAIN</span><div style="flex:1; height:1px; background:var(--hairline);"></div></div>` : ''}
-    <div style="font-size:11.5px; color:var(--muted); margin:6px 0 12px;">${open ? 'Clients will be able to book this time.' : 'Clients can no longer book this time.'}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin:6px 0 12px;${trView ? ' display:none;' : ''}">${open ? (trOnly ? trL('Open = training batal, semua jadwalnya terbuka lagi.', 'Open = training cancelled, everyone\'s time opens again.') : 'Clients will be able to book this time.') : 'Clients can no longer book this time.'}</div>
     ${open ? '' : `<div style="font-size:12px; font-weight:600; margin-bottom:6px;">Who is this for?</div>
       <input id="bkForQ" placeholder="Type a name, @instagram or phone…" autocapitalize="off" autocomplete="off" style="width:100%;">
       <div id="bkForList" style="display:grid; gap:5px; margin-top:6px;"></div>
       <div id="bkForSel" style="margin-top:6px;"></div>
       <div style="font-size:12px; font-weight:600; margin:12px 0 6px;">Or block it for</div>
-      <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>
+      <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div><div id="bkTrBox"></div>
       <input id="bkNoteX" placeholder="Note (optional) — e.g. 20 sets for @shop, Fida's cat-eye practice" style="width:100%; margin-top:8px; font-size:12px;">`}
-    ${!curSlot.booked && !/^Same session as /.test(curNote) ? `<div style="font-size:12px; font-weight:600; margin:14px 0 4px;">When do you leave?</div>
+    ${!curSlot.booked && !trView && !/^Same session as /.test(curNote) ? `<div style="font-size:12px; font-weight:600; margin:14px 0 4px;">When do you leave?</div>
       <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Clients finish 30 min before you leave.</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;" id="bkLeave">${bkLeaveOpts(time).map(t => `<button class="pill tap" data-leave="${t}" style="font-size:11.5px; padding:6px 10px;${(curSlot.until || time) === t ? ' background:#111; color:#fff; border-color:#111;' : ''}">${t === time ? 'At ' + t.replace(':','.') : t.replace(':','.')}</button>`).join('')}</div>` : ''}
-    ${partners.length ? `<label class="row" style="gap:8px; align-items:flex-start; margin-top:12px; padding:10px; background:var(--tint); border-radius:12px; font-size:12px;"><input type="checkbox" id="bkAlsoPair" style="width:auto; margin-top:2px;" ${!open || partners.every(p => p.label === 'Same session as ' + time.replace(':','.')) ? 'checked' : ''}>
+    ${partners.length && !trView ? `<label class="row" style="gap:8px; align-items:flex-start; margin-top:12px; padding:10px; background:var(--tint); border-radius:12px; font-size:12px;"><input type="checkbox" id="bkAlsoPair" style="width:auto; margin-top:2px;" ${!open || partners.every(p => p.label === 'Same session as ' + time.replace(':','.')) ? 'checked' : ''}>
       <span>Also ${open ? 'open' : 'close'} <b>${partners.map(p => p.time.replace(':','.')).join(' & ')}</b>?<br><span style="color:var(--muted); font-size:11px;">Same session as ${time.replace(':','.')}.</span></span></label>` : ''}
-    <div class="row" style="gap:8px; margin-top:16px;"><button class="btn-ghost tap" id="bkTgCancel" style="flex:1;">Cancel</button><button class="btn-primary tap" id="bkTgOk" style="flex:1;">${open ? 'Open' : 'Close'}</button></div></div>`;
+    <div class="row" style="gap:8px; margin-top:16px;"><button class="btn-ghost tap" id="bkTgCancel" style="flex:1;">${trView ? 'OK' : 'Cancel'}</button><button class="${trOnly ? 'btn-ghost' : 'btn-primary'} tap" id="bkTgOk" style="flex:1;${trView ? ' display:none;' : ''}">${open ? 'Open' : 'Close'}</button></div></div>`;
   const openY = window.scrollY;
   document.body.appendChild(ov);
   const close = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ov.remove(); window.scrollTo(0, openY); bkToAnchor(); };
   ov.addEventListener('click', e => { if (e.target === ov) close(); });
   { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { close(); openBookingForm({ client: curSlot.client_id || '', date, time }); }; }
+  // training with who? shown once "Team training" is chosen (owner & admin only)
+  let trAsk = !!TRN; const notePh = (ov.querySelector('#bkNoteX') || {}).placeholder || '';
+  const drawTr = () => { const bx = ov.querySelector('#bkTrBox'); if (!bx) return; bx.innerHTML = trAsk && isOwnerOrAdmin ? trPickHtml(trHost, TRW) : '';
+    const nx = ov.querySelector('#bkNoteX'); if (nx) { const w = trAsk ? trPeople(trHost).filter(p => TRW.has(p.id)).map(p => p.name).join(' & ') : ''; nx.placeholder = w ? trL('Catatan untuk ', 'Note for ') + w : notePh; } };
+  const saveTr = async note => (await sb.rpc('ngd_training_save', { p_host: trHost, p_date: date, p_time: time, p_partners: [...TRW], p_note: note })).error;
+  ov.addEventListener('click', e => { const w = e.target.closest('[data-trwith]'); if (!w) return; const id = w.dataset.trwith; TRW.has(id) ? TRW.delete(id) : TRW.add(id); drawTr(); });
+  { const sb2 = ov.querySelector('#bkTrSave'); if (sb2) sb2.onclick = async () => {
+    if (!TRW.size) return alert(trL('Pilih minimal satu orang, atau tekan Open untuk membatalkan training.', 'Choose at least one person, or tap Open to cancel the training.'));
+    sb2.disabled = true; const er = await saveTr(ov.querySelector('#bkTrNote').value.trim()); if (er){ sb2.disabled = false; return alert(er.message); } close(); renderBkMonth(); }; }
+  drawTr();
   // who-is-it-for: search saved clients by name, Instagram or phone
   let SEL = { type:'none' }, REASON = '';
   const norm = v => String(v||'').toLowerCase().replace(/^@+/, '').trim(), digits = v => String(v||'').replace(/\D/g, '');
@@ -4413,7 +4442,7 @@ function bkToggle(date, time, open){
         return;
       }
       const rb = e.target.closest('[data-forreason]');
-      if (rb){ REASON = REASON === rb.dataset.forreason ? '' : rb.dataset.forreason; drawFor(); return; }
+      if (rb){ REASON = REASON === rb.dataset.forreason ? '' : rb.dataset.forreason; trAsk = REASON === TRAIN_REASON; drawTr(); drawFor(); return; }
       const bp = e.target.closest('[data-forperson]');
       if (bp){ const pp = PERSONS[bp.dataset.forperson]; if (pp){ SEL = { type:'client', id:pp.client_id, person:pp.id, label: pp.name }; q.value = pp.name; } drawFor(); return; }
       const b = e.target.closest('[data-forclient],[data-forfree],[data-fornone]'); if (!b) return;
@@ -4433,9 +4462,12 @@ function bkToggle(date, time, open){
   });
   ov.querySelector('#bkTgCancel').onclick = close;
   if (open){
-    ov.querySelectorAll('[data-notereason]').forEach(b => b.onclick = () => { const inp = ov.querySelector('#bkEditNote'); const rest = inp.value.includes(' · ') ? inp.value.slice(inp.value.indexOf(' · ')) : ''; inp.value = b.dataset.notereason + rest; inp.focus(); });
-    ov.querySelector('#bkSaveNote').onclick = async () => {
+    ov.querySelectorAll('[data-notereason]').forEach(b => b.onclick = () => { const inp = ov.querySelector('#bkEditNote'); const rest = inp.value.includes(' · ') ? inp.value.slice(inp.value.indexOf(' · ')) : ''; inp.value = b.dataset.notereason + rest; if (!TRN) { trAsk = b.dataset.notereason === TRAIN_REASON; drawTr(); } if (!trAsk) inp.focus(); });
+    if (!TRN && curNote.startsWith(TRAIN_REASON)) { trAsk = true; drawTr(); }
+    if (ov.querySelector('#bkSaveNote')) ov.querySelector('#bkSaveNote').onclick = async () => {
       const btn = ov.querySelector('#bkSaveNote'); btn.disabled = true; btn.textContent = 'Saving…';
+      const nv = ov.querySelector('#bkEditNote').value.trim();
+      if (!TRN && trAsk && TRW.size && nv.startsWith(TRAIN_REASON)) { const er = await saveTr(nv.slice(TRAIN_REASON.length).replace(/^\s*·\s*/, '')); if (er){ btn.disabled = false; btn.textContent = 'Save note · keep closed'; return alert(er.message); } close(); renderBkMonth(); return; }
       const { error } = await sb.rpc('ngd_set_slot_note', { p_artist: document.getElementById('bkSchArtist').value, p_date: date, p_time: time, p_label: ov.querySelector('#bkEditNote').value.trim() });
       if (error){ btn.disabled = false; btn.textContent = 'Save note · keep closed'; return alert(error.message); }
       close(); renderBkMonth();
@@ -4455,12 +4487,14 @@ function bkToggle(date, time, open){
     const also = partners.length && ov.querySelector('#bkAlsoPair') && ov.querySelector('#bkAlsoPair').checked ? partners : [];
     const btn = ov.querySelector('#bkTgOk'); btn.disabled = true; btn.textContent = 'Saving…';
     const artist = document.getElementById('bkSchArtist').value;
-    const { error } = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: time, p_open: open, p_label: label, p_client: clientId });
+    const linked = !open && trAsk && isOwnerOrAdmin && TRW.size > 0; // training with someone: closes both schedules in one go
+    const error = linked ? await saveTr([SEL.type !== 'none' ? SEL.label : '', ov.querySelector('#bkNoteX').value.trim()].filter(Boolean).join(' · '))
+      : (await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: time, p_open: open, p_label: label, p_client: clientId })).error;
     if (error){ btn.disabled = false; btn.textContent = open ? 'Open' : 'Close'; return alert(error.message); }
     if (!open && LEAVE !== time){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
-    if (!open && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
+    if (!open && !linked && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
-    const pLabel = !open && label ? (SEL.type === 'none' ? label : `Same session as ${time.replace(':','.')}`) : null;
+    const pLabel = linked ? `Same session as ${time.replace(':','.')}` : !open && label ? (SEL.type === 'none' ? label : `Same session as ${time.replace(':','.')}`) : null;
     for (const p of also){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: p.time, p_open: open, p_label: pLabel, p_client: null }); if (r.error) alert(`${p.time}: ${r.error.message}`); }
     close(); renderBkMonth();
   };
@@ -4858,7 +4892,11 @@ function npShow(x){
     }
     const go = e.target.closest('[data-npgo]'); if (!go && !e.target.closest('[data-npx]')) return;
     ov.remove();
-    if (go) { const k = go.dataset.npgo; if (k === 'photo') { showPage('team'); const pb = document.createElement('button'); pb.dataset.teamphoto = currentUser.id; pb.style.display = 'none'; document.body.appendChild(pb); pb.click(); pb.remove(); } else if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
+    if (go) { const k = go.dataset.npgo; if (k === 'schedule') { // open my schedule on the day of the training
+        const day = (x.data || {}).day, sel = document.getElementById('bkSchArtist'); showPage('calendar');
+        if ([...sel.options].some(o => o.value === currentUser.id)) sel.value = currentUser.id;
+        if (day) { BK_MONTH = { y:+day.slice(0, 4), m:+day.slice(5, 7) - 1 }; BK_ANCHOR = null; renderBkMonth({ auto:true }).then(() => { const r = document.querySelector(`[data-bkday="${day}"]`); if (r) { r.scrollIntoView({ behavior:'smooth', block:'center' }); r.style.background = 'var(--tint)'; r.style.borderRadius = '12px'; } }); }
+      } else if (k === 'photo') { showPage('team'); const pb = document.createElement('button'); pb.dataset.teamphoto = currentUser.id; pb.style.display = 'none'; document.body.appendChild(pb); pb.click(); pb.remove(); } else if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
     if (!x.read_at && !(d.form && !d.answer)) { x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); }
   });
 }
