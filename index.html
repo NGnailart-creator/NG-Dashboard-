@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224230500';
+(function(){ var B='20261224232500';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -503,7 +503,9 @@ function achRequestsHtml(list){
   const lab = k => (ACH_LIST.find(a => a[0]===k)||[k,k])[1];
   return `<div class="card" style="border:1.5px solid var(--text);"><div class="eyebrow">✋ Tick requests from clients</div>
     <div data-info style="font-size:11px; color:var(--muted); margin:4px 0 8px;">Check it, then tick the box on the client's card. The request disappears once ticked.</div>
-    ${req.map(c => Object.entries(c.achReq).map(([k,v]) => `<div class="tap" data-achgo="${esc(c.name)}" style="font-size:12px; padding:6px 0; border-top:1px dotted var(--line); cursor:pointer;"><b>${esc(c.name)}</b> — ${esc(lab(k))}${v && v.note ? `<br><span style="color:var(--muted);">“${esc(v.note)}”</span>` : ''}</div>`).join('')).join('')}</div>`;
+    ${req.map(c => Object.entries(c.achReq).map(([k,v]) => `<div style="font-size:12px; padding:8px 0; border-top:1px dotted var(--line);"><div class="tap" data-achgo="${esc(c.name)}" style="cursor:pointer;"><b>${esc(c.name)}</b> — ${esc(lab(k))}${v && v.note ? `<br><span style="color:var(--muted);">“${esc(v.note)}”</span>` : ''}</div>
+      ${v && v.photo ? `<button class="btn-ghost tap" data-achpic="${esc(v.photo)}" style="font-size:11px; padding:5px 10px; margin-top:6px;">📷 See screenshot</button>` : `<div style="font-size:10.5px; color:var(--muted); margin-top:4px;">No screenshot — check on Instagram / Google</div>`}
+      <div class="row" style="gap:6px; margin-top:6px;"><button class="btn-primary tap" data-achok="${c.id}" data-key="${k}" style="flex:1; font-size:11.5px; padding:7px;">✓ Approve</button><button class="btn-ghost tap" data-achno="${c.id}" data-key="${k}" style="flex:1; font-size:11.5px; padding:7px;">Not yet</button></div></div>`).join('')).join('')}</div>`;
 }
 function renderClients(filter){
   const f = (filter||'').toLowerCase().trim();
@@ -1733,6 +1735,19 @@ document.addEventListener('change', e => {
   const t = e.target; if (!t.dataset || !t.dataset.ach) return;
   const b = document.querySelector(`[data-achsave="${t.dataset.ach}"]`);
   if (b){ b.disabled = false; b.textContent = 'Save'; b.style.opacity = '1'; }
+});
+document.addEventListener('click', async e => {
+  const pic = e.target.closest('[data-achpic]');
+  if (pic){ const { data } = await sb.storage.from('ngd-dp').createSignedUrl(pic.dataset.achpic, 600); if (!data) return alert('Could not open the screenshot.');
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.8); z-index:9999; display:flex; align-items:center; justify-content:center; padding:18px;';
+    ov.innerHTML = `<img src="${data.signedUrl}" alt="" style="max-width:100%; max-height:90vh; border-radius:12px;">`; ov.onclick = () => ov.remove(); document.body.appendChild(ov); return; }
+  const ok = e.target.closest('[data-achok],[data-achno]');
+  if (ok){ const cid = ok.dataset.achok || ok.dataset.achno, approve = !!ok.dataset.achok, k = ok.dataset.key;
+    let note = null; if (!approve){ note = prompt('Short note for the client (optional) — e.g. "we couldn\'t find your tag yet"', ''); if (note === null) return; }
+    ok.disabled = true; const { error } = await sb.rpc('ngd_team_ach_decide', { p_client: cid, p_key: k, p_approve: approve, p_note: note || null });
+    if (error){ ok.disabled = false; return alert(error.message); }
+    const c = clients.find(x => x.id === cid); if (c){ const q = {...(c.achReq||{})}; delete q[k]; c.achReq = q; if (approve) c.achievements = {...(c.achievements||{}), [k]: todayISO()}; }
+    renderClients(document.getElementById('clientSearch').value); return; }
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-achsave]'); if (!b) return;
