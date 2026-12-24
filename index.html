@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224235000';
+(function(){ var B='20261224234000';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -404,7 +404,7 @@ document.addEventListener('click', e => {
 function clientCardHtml(c, forceOpen){
   const open = forceOpen || OPEN_CLIENTS.has(c.id);
   const av = `<div class="avatar" style="overflow:hidden; ${open ? '' : 'width:40px; height:40px; font-size:15px;'}">${c.photo && CLIENT_PHOTO_URLS[c.photo] ? `<img src="${CLIENT_PHOTO_URLS[c.photo]}" style="width:100%; height:100%; object-fit:cover;">` : esc((c.name||'?')[0])}</div>`;
-  const flags = [ (c.sensitivity || c.clientAllergy) ? '<span title="Allergy / sensitivity">⚠️</span>' : '', (c.savedRewards||[]).some(r => r.use_by > c.visits) ? '<span title="Saved reward">🎁</span>' : '', Object.keys(c.achReq||{}).length ? '<span title="Tick request">✋</span>' : '' ].join('');
+  const flags = [ (c.sensitivity || c.clientAllergy) ? '<span title="Allergy / sensitivity">⚠️</span>' : '', (c.savedRewards||[]).some(r => r.use_by > c.visits) ? '<span title="Saved reward">🎁</span>' : '', Object.keys(c.achReq||{}).length ? '<span title="Tick request">✋</span>' : '', CSTATS.streak.has(c.id) ? `<span title="Streak ${CSTATS.streak.get(c.id).months} months">🔥${CSTATS.streak.get(c.id).months}</span>` : '' ].join('');
   const sub = [c.instagram ? '@' + esc(String(c.instagram).replace(/^@+/, '')) : '', c.last && c.last !== '—' ? 'last ' + esc(c.last) : '', c.artist && c.artist !== '—' ? esc(c.artist) : ''].filter(Boolean).join(' · ');
   if (!open) return `
   <div class="card tap" id="cl-${c.id}" data-cltoggle="${c.id}" style="cursor:pointer; padding-top:12px; padding-bottom:12px;">
@@ -444,6 +444,7 @@ pages.insertAdjacentHTML('beforeend', `
       <input id="clientSearch" data-i18n-ph="searchClientsPlaceholder" placeholder="Search name, style, notes..." style="flex:1;" />
       <button class="btn-primary tap" id="clientSearchBtn" data-i18n="search" style="padding:9px 16px;">Search</button>
     </div>
+    <div id="clientStats"></div>
   </div>
   <div id="clientResults"></div>
   <div class="card">
@@ -487,6 +488,22 @@ function rewardPicker(c, nextVisit, cycle, bday){
 }
 const rewardName = cyc => LOYALTY[cyc] ? LOYALTY[cyc].replace(/^Loyalty visit \d+/, 'Stamp ' + cyc) : 'Stamp ' + cyc;
 let ARTIST_COUNTS = {};
+// client stats: booked this month, streaks (a visit at least every 2 months, 3+ months in a row)
+let CSTATS = { month: new Set(), streak: new Map() }, CFILTER = 'all';
+async function loadClientStats(){
+  const { data, error } = await sb.rpc('ngd_team_client_stats'); if (error || !data) return;
+  CSTATS = { month: new Set(data.month || []), streak: new Map((data.streak || []).map(x => [x.id, x])), since: data.since };
+  renderClients((document.getElementById('clientSearch')||{}).value || '');
+}
+function clientStatsHtml(list){
+  const L = currentLang === 'id', ids = new Set(list.map(c => c.id));
+  const nM = [...CSTATS.month].filter(i => ids.has(i)).length, nS = [...CSTATS.streak.keys()].filter(i => ids.has(i)).length;
+  const mon = new Date().toLocaleDateString(L ? 'id-ID' : 'en-GB', { month:'long' });
+  const tile = (k, n, label) => `<button class="tap" data-cfilter="${k}" style="flex:1; min-width:0; text-align:left; border:1.5px solid ${CFILTER === k ? 'var(--text)' : 'var(--hairline)'}; background:${CFILTER === k ? 'var(--tint)' : 'transparent'}; border-radius:14px; padding:10px 12px; cursor:pointer; font:inherit; color:inherit;"><div style="font-size:22px; font-weight:600; line-height:1.1;">${n}</div><div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${label}</div></button>`;
+  return `<div class="row" style="gap:6px; margin-top:12px;">${tile('all', list.length, L ? 'Klien' : 'Clients')}${tile('month', nM, (L ? 'Booking ' : 'Booked in ') + mon)}${tile('streak', nS, '🔥 Streak')}</div>`
+    + (CFILTER === 'streak' ? `<div style="font-size:10.5px; color:var(--muted); margin-top:6px;">${L ? 'Streak = datang minimal 2 bulan sekali, 3 bulan berturut-turut.' : 'Streak = a visit at least every 2 months, 3 months in a row.'}${CSTATS.since ? (L ? ' Dihitung sejak ' : ' Counted since ') + new Date(CSTATS.since + 'T00:00:00').toLocaleDateString(L ? 'id-ID' : 'en-GB', { day:'numeric', month:'short', year:'numeric' }) + '.' : ''}</div>` : '');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-cfilter]'); if (!b) return; CFILTER = CFILTER === b.dataset.cfilter ? 'all' : b.dataset.cfilter; renderClients((document.getElementById('clientSearch')||{}).value || ''); });
 async function loadArtistCounts(){
   const { data } = await sb.from('ngd_treatments').select('client_id,artist_name').neq('status','cancelled');
   ARTIST_COUNTS = {};
@@ -510,8 +527,9 @@ function achRequestsHtml(list){
 function renderClients(filter){
   const f = (filter||'').toLowerCase().trim();
   const scoped = clients;
-  const results = scoped.slice().sort((a, b) => String(a.name||'').localeCompare(String(b.name||''), 'id', { sensitivity:'base' })).filter(c => !f || (c.name+' '+c.pref.join(' ')+' '+c.note+' '+c.sharedNote+' '+c.artist+' '+(c.instagram||'')+' '+(c.area||'')+' '+(c.phone||'')+' '+(c.username||'')+' '+(c.sensitivity||'')).toLowerCase().includes(f));
-  document.getElementById('clientResults').innerHTML = (f ? '' : achRequestsHtml(scoped)) + (results.length ? results.map(c => clientCardHtml(c, results.length === 1)).join('') : `<div class="card"><div style="font-size:12.5px; color:var(--muted);">No clients yet — add your first one below.</div></div>`);
+  { const st = document.getElementById('clientStats'); if (st) st.innerHTML = clientStatsHtml(scoped); }
+  const results = scoped.slice().sort((a, b) => String(a.name||'').localeCompare(String(b.name||''), 'id', { sensitivity:'base' })).filter(c => CFILTER === 'all' || (CFILTER === 'month' ? CSTATS.month.has(c.id) : CSTATS.streak.has(c.id))).filter(c => !f || (c.name+' '+c.pref.join(' ')+' '+c.note+' '+c.sharedNote+' '+c.artist+' '+(c.instagram||'')+' '+(c.area||'')+' '+(c.phone||'')+' '+(c.username||'')+' '+(c.sensitivity||'')).toLowerCase().includes(f));
+  document.getElementById('clientResults').innerHTML = (f || CFILTER !== 'all' ? '' : achRequestsHtml(scoped)) + (results.length ? results.map(c => clientCardHtml(c, results.length === 1)).join('') : `<div class="card"><div style="font-size:12.5px; color:var(--muted);">${CFILTER === 'streak' ? ct('Belum ada klien dengan streak.', 'No clients on a streak yet.') : CFILTER === 'month' ? ct('Belum ada booking bulan ini.', 'No bookings this month yet.') : 'No clients yet — add your first one below.'}</div></div>`);
 }
 document.addEventListener('click', e => { const g = e.target.closest('[data-achgo]'); if (!g) return; const s = document.getElementById('clientSearch'); s.value = g.dataset.achgo; renderClients(s.value); });
 document.getElementById('clientSearch').oninput = e => renderClients(e.target.value);
@@ -1613,7 +1631,7 @@ showPage('home');
   clients = (clientsRes.data||[]).map(mapClientRow);
   await loadPeople().catch(() => {});
   renderClients('');
-  loadArtistCounts(); loadClientPhotos();
+  loadArtistCounts(); loadClientPhotos(); loadClientStats();
 
   CAL_BOOKINGS = {};
   (bookingsRes.data||[]).forEach(b => {
@@ -2098,7 +2116,7 @@ document.addEventListener('click', async e => {
 async function loadTreatments(){
   const { data } = await sb.from('ngd_treatments').select('*').neq('status','cancelled').order('created_at', {ascending:false}).limit(60);
   TREATMENTS = data || [];
-  loadArtistCounts();
+  loadArtistCounts(); loadClientStats();
   const mineOnly = !(isOwner || currentUser.role === 'Admin');
   const vis = mineOnly ? TREATMENTS.filter(t => t.artist_id === currentUser.id || t.created_by === currentUser.id) : TREATMENTS;
   const pend = vis.filter(t => t.status === 'pending'), done = vis.filter(t => t.status === 'confirmed').slice(0, 20);
