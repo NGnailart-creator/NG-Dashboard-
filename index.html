@@ -88,7 +88,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261225001501';
+(function(){ var B='20261225002000';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4365,9 +4365,9 @@ function bkToggle(date, time, open){
       <div style="font-size:12px; font-weight:600; margin:12px 0 6px;">Or block it for</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div><div id="bkTrBox"></div>
       <input id="bkNoteX" placeholder="Note (optional) — e.g. 20 sets for @shop, Fida's cat-eye practice" style="width:100%; margin-top:8px; font-size:12px;">`}
-    ${!curSlot.booked && !trView && !/^Same session as /.test(curNote) ? `<div style="font-size:12px; font-weight:600; margin:14px 0 4px;">When do you leave?</div>
+    ${!curSlot.booked && !trView && !/^Same session as /.test(curNote) && !(open && curSlot.client_id) ? `<div id="bkLeaveWrap"><div style="font-size:12px; font-weight:600; margin:14px 0 4px;">When do you leave the studio?</div>
       <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Clients finish 30 min before you leave.</div>
-      <div class="row" style="gap:6px; flex-wrap:wrap;" id="bkLeave">${bkLeaveOpts(time).map(t => `<button class="pill tap" data-leave="${t}" style="font-size:11.5px; padding:6px 10px;${(curSlot.until || time) === t ? ' background:#111; color:#fff; border-color:#111;' : ''}">${t === time ? 'At ' + t.replace(':','.') : t.replace(':','.')}</button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:6px; flex-wrap:wrap;" id="bkLeave">${bkLeaveOpts(time).map(t => `<button class="pill tap" data-leave="${t}" style="font-size:11.5px; padding:6px 10px;${(curSlot.until || time) === t ? ' background:#111; color:#fff; border-color:#111;' : ''}">${t === time ? 'At ' + t.replace(':','.') : t.replace(':','.')}</button>`).join('')}</div></div>` : ''}
     ${partners.length && !trView ? `<label class="row" style="gap:8px; align-items:flex-start; margin-top:12px; padding:10px; background:var(--tint); border-radius:12px; font-size:12px;"><input type="checkbox" id="bkAlsoPair" style="width:auto; margin-top:2px;" ${!open || partners.every(p => p.label === 'Same session as ' + time.replace(':','.')) ? 'checked' : ''}>
       <span>Also ${open ? 'open' : 'close'} <b>${partners.map(p => p.time.replace(':','.')).join(' & ')}</b>?<br><span style="color:var(--muted); font-size:11px;">Same session as ${time.replace(':','.')}.</span></span></label>` : ''}
     <div class="row" style="gap:8px; margin-top:16px;"><button class="btn-ghost tap" id="bkTgCancel" style="flex:1;">${trView ? 'OK' : 'Cancel'}</button><button class="${trOnly ? 'btn-ghost' : 'btn-primary'} tap" id="bkTgOk" style="flex:1;${trView ? ' display:none;' : ''}">${open ? 'Open' : 'Close'}</button></div></div>`;
@@ -4410,6 +4410,7 @@ function bkToggle(date, time, open){
       + row('data-fornone="1"', `<span style="width:28px; text-align:center;">⊘</span><span>No client — just closing</span>`, eff === 'none');
     ov.querySelectorAll('[data-forreason]').forEach(b => { const on = REASON === b.dataset.forreason; b.style.background = on ? 'var(--text)' : ''; b.style.color = on ? 'var(--bg)' : ''; });
     const who = eff === 'none' ? '' : (eff === 'text' && SEL.type === 'none' ? q.value.trim() : SEL.label);
+    { const lw = ov.querySelector('#bkLeaveWrap'); if (lw) lw.style.display = who ? 'none' : ''; }
     sel.innerHTML = !who && !REASON ? '' : `<div style="font-size:11.5px;">Closing for: <b>${esc([REASON, who].filter(Boolean).join(' · '))}</b>${SEL.type === 'client' ? ' <span style="color:var(--muted);">· linked to client card</span>' : ''}</div>`;
   };
   if (!open){
@@ -4491,7 +4492,7 @@ function bkToggle(date, time, open){
     const error = linked ? await saveTr([SEL.type !== 'none' ? SEL.label : '', ov.querySelector('#bkNoteX').value.trim()].filter(Boolean).join(' · '))
       : (await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: time, p_open: open, p_label: label, p_client: clientId })).error;
     if (error){ btn.disabled = false; btn.textContent = open ? 'Open' : 'Close'; return alert(error.message); }
-    if (!open && LEAVE !== time){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
+    if (!open && LEAVE !== time && !clientId && SEL.type !== 'text'){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
     if (!open && !linked && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
     const pLabel = linked ? `Same session as ${time.replace(':','.')}` : !open && label ? (SEL.type === 'none' ? label : `Same session as ${time.replace(':','.')}`) : null;
