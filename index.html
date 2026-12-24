@@ -86,7 +86,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261224232500';
+(function(){ var B='20261224235000';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -264,7 +264,7 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card" id="dpCxCard" style="display:none; border:1.5px solid #B0566A;">
     <div class="eyebrow" style="color:#B0566A;">Cancelled bookings</div>
     <div class="title" style="font-size:14px;">DP: forfeited or not?</div>
-    <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">These bookings were cancelled after the DP was paid. The DP is filled in as Rp 100.000 — change it only if it was different. The system splits it 50% studio / 50% nail artist right away.</div>
+    <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">Cancelled after the DP was paid. DP = Rp 100.000 (change if different). Split 50/50 automatically.</div>
     <div id="dpCxList" style="margin-top:6px;"></div>
   </div>
   <div class="card" id="visitCard" style="display:none;">
@@ -273,7 +273,7 @@ pages.insertAdjacentHTML('beforeend', `
   </div>
   <div class="card" id="redoCard" style="display:none;">
     <div class="row" style="justify-content:space-between; align-items:center;"><div class="eyebrow">Tag when slots open</div><button class="pill tap" id="redoRefresh" style="font-size:10px; padding:4px 9px;">↻</button></div>
-    <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Clients who tapped "Remind me" for their next set. Tag them on Instagram when that month's schedule is posted, then tap Done.</div>
+    <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Clients who tapped "Remind me". Tag them when the schedule is posted, then tap Done.</div>
     <div id="redoList" style="margin-top:8px;"></div>
   </div>
   <div class="card" id="annCard">
@@ -483,7 +483,7 @@ function rewardPicker(c, nextVisit, cycle, bday){
     <div style="font-size:11px; font-weight:600; color:var(--text);">🎁 Reward — choose max 1 per visit</div>
     ${opts.map(line).join('')}
     <label class="row" style="gap:8px; font-size:12px; color:var(--text); margin-top:6px;"><input type="radio" name="tfRw" value="none" style="width:auto;"/> No reward this visit</label>
-    <div data-info style="font-size:10.5px; color:var(--muted); margin-top:6px;">A loyalty reward not used today can be used within the next 2 visits. The birthday discount is once per birthday (20 days before – 10 days after). Rewards can't be combined in one visit.</div></div>`;
+    <div data-info style="font-size:10.5px; color:var(--muted); margin-top:6px;">Unused reward: valid 2 more visits. Birthday: once (20 days before – 10 after). One reward per visit.</div></div>`;
 }
 const rewardName = cyc => LOYALTY[cyc] ? LOYALTY[cyc].replace(/^Loyalty visit \d+/, 'Stamp ' + cyc) : 'Stamp ' + cyc;
 let ARTIST_COUNTS = {};
@@ -624,7 +624,7 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card" id="calDayCard" style="display:none;"></div>
   <div class="card" id="calBusyCard" style="display:none;"></div>
   <div class="card" id="calTeamOnlyNote" style="display:none;">
-    <div data-info style="font-size:11.5px; color:var(--muted);">Group calendar: everyone can view, only owner and admin can add or edit. Personal calendar: private to each person, for their own reminders. Tap any date above to see or add to that day.</div>
+    <div data-info style="font-size:11.5px; color:var(--muted);">Group: everyone sees, owner/admin edit. Personal: only you. Tap a date to add.</div>
   </div>
   <div class="card">
     <div class="row" style="justify-content:space-between; align-items:center; gap:10px;">
@@ -795,7 +795,7 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card">
     <div class="eyebrow" data-i18n="adminKnowledgeBase">Admin knowledge base</div>
     <div class="title" data-i18n="qaLibrary">Q&A library</div>
-    <div style="font-size:12px; color:var(--muted); margin-top:4px;">Shared room — owner, admin and nail artists can all add materials here. Only the owner can add new categories/sections.</div>
+    <div style="font-size:12px; color:var(--muted); margin-top:4px;">Everyone can add materials. Only the owner adds sections.</div>
     <div class="row" style="gap:6px; margin-top:10px;">
       <input id="kbSearch" data-i18n-ph="searchKnowledgePlaceholder" placeholder="Search every word in every entry..." style="flex:1;" />
       <button class="btn-primary tap" id="kbSearchBtn" data-i18n="search" style="padding:9px 16px;">Search</button>
@@ -1334,7 +1334,7 @@ pages.insertAdjacentHTML('beforeend', `
 
   <div class="card">
     <div style="font-weight:600; font-size:13.5px; margin-bottom:2px;" data-i18n="monthlySummaryTitle">📊 Monthly summary</div>
-    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:10px;">Auto-generated on the last day of each month — per artist, split into hand nail art, feet nail art/callus removal, and press-on nails.</div>
+    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:10px;">Made automatically each month end, per artist: hands, feet/callus, press-on.</div>
     <div id="monthlySummary"></div>
   </div>
 </div>`);
@@ -1369,7 +1369,7 @@ function renderPriceSheet(who){
               <button class="btn-primary tap" data-newadd="${esc(k)}" style="font-size:11px; padding:7px 10px;">Add</button></div>` : ''}
           </div>` : ''}
         </div>`; }).join('')}
-      <div style="font-size:10.5px; color:var(--muted); margin-top:10px;">${can ? 'Edit a price and tap away — it saves automatically. The client website shows Base, Remove, Callus and Press-On from the Owner and Nayla lists, and Design and Add-On from Nayla\'s list.' : 'View only — only ' + (who==='owner' ? 'the owner' : p.label) + ' can change these prices.'}</div>
+      <div style="font-size:10.5px; color:var(--muted); margin-top:10px;">${can ? 'Edit a price and tap away to save. The website uses these prices.' : 'View only — only ' + (who==='owner' ? 'the owner' : p.label) + ' can change these prices.'}</div>
     </div>`;
   document.querySelectorAll('[data-priceid]').forEach(inp => {
     inp.addEventListener('change', async () => {
@@ -1493,7 +1493,7 @@ pages.insertAdjacentHTML('beforeend', `
   </div>
   <div class="card">
     <div style="font-weight:600; font-size:13.5px; margin-bottom:2px;" data-i18n="teamPageAccess">Team & page access</div>
-    <div data-info style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">Tap a chip to cycle its access level for that page. Passwords are encrypted, so nobody (including you) can see them. If someone forgets theirs, tap Reset and give them a new temporary password.</div>
+    <div data-info style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">Tap a chip to change access. Passwords are hidden from everyone. Forgot? Tap Reset.</div>
     <div id="permMatrix"></div>
     <button class="btn-primary tap" id="addPersonBtn" style="width:100%; margin-top:12px;">+ Add person</button>
     <div id="addPersonForm"></div>
@@ -2126,7 +2126,7 @@ function openTreatmentForm(clientId, editT){
     <div class="eyebrow">${editT ? (editT.order_type === 'press_on' ? 'Edit press-on order' : 'Edit treatment') : 'New treatment'}</div>
     <div style="display:grid; gap:8px; margin-top:8px;">
       ${editT ? '' : `<div class="row" style="gap:6px;"><button class="pill tap active" data-tftype="studio" style="flex:1; text-align:center;">💅 In the studio</button><button class="pill tap" data-tftype="press_on" style="flex:1; text-align:center;">📦 Press-on order</button></div>
-      <div id="tfTypeHint" style="font-size:10.5px; color:var(--muted); display:none;">Press-on orders don't add a loyalty stamp. Pick the press-on items from the price list — the nail artist's pay takes off the press-on cost automatically.</div>`}
+      <div id="tfTypeHint" style="font-size:10.5px; color:var(--muted); display:none;">Press-on: no loyalty stamp. Pick items from the price list; costs come off pay automatically.</div>`}
       <div id="tfAreaRow" class="row" style="gap:6px; ${editT && editT.order_type === 'press_on' ? 'display:none;' : ''}"><span style="font-size:11px; color:var(--muted); align-self:center; white-space:nowrap;">Done on</span>${[['hands','🤲 Hands'],['feet','🦶 Feet'],['both','Hands + feet']].map(([v,l]) => `<button class="pill tap ${((editT && editT.area) || 'hands') === v ? 'active' : ''}" data-tfarea="${v}" style="flex:1; text-align:center; padding:7px 4px; font-size:11px;">${l}</button>`).join('')}</div>
       <select id="tfClient"><option value="">Choose client…</option>${editT ? '' : '<option value="__new">＋ New client…</option>'}${clients.map(c => `<option value="${c.id}" ${c.id===clientId?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
       <div id="tfNewClient" style="display:none; gap:6px;"><input id="tfNcName" placeholder="Name"><div class="row" style="gap:6px;"><input id="tfNcIg" placeholder="Instagram" style="flex:1;"><input id="tfNcWa" placeholder="WhatsApp" inputmode="tel" style="flex:1;"></div><button class="btn-ghost tap" id="tfNcSave" style="font-size:11.5px;">Save new client</button></div>
@@ -2137,14 +2137,14 @@ function openTreatmentForm(clientId, editT){
         <select id="tfArtist" style="flex:1;">${artists().map(a => `<option ${a.name===defaultArtist?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
       </div>
       <datalist id="tfItemsList"></datalist>
-      <div data-info style="font-size:10.5px; color:var(--muted);">Items — start typing (e.g. "cat") to pick from the price list. Unit price fills in automatically; ranges use the lowest price, so adjust if needed.</div>
+      <div data-info style="font-size:10.5px; color:var(--muted);">Type to pick from the price list (e.g. "cat"). Ranges use the lowest price; adjust if needed.</div>
       <div id="tfRows"></div>
       <div class="row" style="gap:6px;"><button class="btn-primary tap" id="tfPick" style="flex:1.4; font-size:11.5px;">📋 Choose from price list</button><button class="btn-ghost tap" id="tfAddRow" style="flex:1; font-size:11px;">+ Empty row</button></div>
       <div class="row" style="gap:6px;">
         <input id="tfDiscLabel" placeholder="Discount name (shown on receipt)" style="flex:2;" />
         <input id="tfDisc" type="number" inputmode="numeric" placeholder="Amount Rp" style="flex:1;" />
       </div>
-      <div data-info style="font-size:10.5px; color:var(--muted); margin-top:-2px;">Only if there is a discount. Name = what the client sees (e.g. "Loyalty stamp 8 – 15% off"), amount = how many rupiah are taken off (e.g. 52500). Leave both empty if none.</div>
+      <div data-info style="font-size:10.5px; color:var(--muted); margin-top:-2px;">Only for a discount. Name = what the client sees, amount = rupiah off. Else leave empty.</div>
       <div id="tfCpnChips"></div>
       <input id="tfCoupon" placeholder="Other coupon / gift card code (only if the client shows one)" style="text-transform:uppercase;" autocapitalize="characters" />
       <div id="tfCouponInfo" style="font-size:11px; color:var(--muted); margin-top:-2px;"></div>
@@ -2859,7 +2859,7 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card">
     <div class="eyebrow">Client website</div>
     <div class="title">Color gallery</div>
-    <div data-info style="font-size:11px; color:var(--muted); margin-top:6px;">Upload photos straight from your phone (HD is fine) — they are compressed automatically and appear on the client website.</div>
+    <div data-info style="font-size:11px; color:var(--muted); margin-top:6px;">Upload from your phone (HD ok). Shrunk automatically, shown on the client website.</div>
     <div style="display:grid; gap:8px; margin-top:10px;">
       <div class="row" style="gap:6px;"><input id="colCode" placeholder="Code (e.g. NG 12)" style="flex:1;" /><input id="colName" placeholder="Name (optional)" style="flex:1.4;" /></div>
       <input id="colFile" type="file" accept="image/*" />
@@ -2935,12 +2935,12 @@ if (isOwner || currentUser.role === 'Admin'){
   pages.insertAdjacentHTML('beforeend', `
   <div class="pagesec section-hidden" id="page-website">
     <div class="card" id="igCard" style="display:none;"><div class="eyebrow">Client website</div><div class="title">📷 Instagram preview</div>
-      <div style="font-size:11px; color:var(--muted); margin-top:4px;">Up to 6 photos shown when clients tap the Instagram row on the Studio page. Pick your best recent sets — the first 6 are shown. Without photos, the row simply opens Instagram.</div>
+      <div style="font-size:11px; color:var(--muted); margin-top:4px;">Up to 6 best recent sets, shown under the Instagram row on the Studio page.</div>
       <div id="igGrid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px;"></div>
       <label class="btn-ghost tap" style="display:block; text-align:center; margin-top:10px; cursor:pointer; font-size:12px;">＋ Add photos<input type="file" id="igFile" accept="image/*" multiple style="display:none;"></label></div>
     <div class="card" id="giftCard" style="display:none;"><div class="row" style="justify-content:space-between; align-items:center;"><div class="eyebrow">Client website</div><button class="pill tap" id="giftRefresh" style="font-size:10px; padding:4px 9px;">↻</button></div>
       <div class="title">🎁 Pick a gift</div>
-      <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Each client picks once. When a gift runs out it leaves the box, and you get a 🔔. When all are gone, the gift box closes.</div>
+      <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">One pick per client. Sold-out gifts leave the box (you get a 🔔).</div>
       <div id="giftList" style="margin-top:8px;"></div></div>
     <div class="card">
       <div class="eyebrow">Client website</div><div class="title">WiFi & announcement</div>
@@ -2976,7 +2976,7 @@ if (isOwner){
   <div class="pagesec section-hidden" id="page-messages">
     <div class="card">
       <div class="eyebrow">Client website</div><div class="title">Messages</div>
-      <div data-info style="font-size:11px; color:var(--muted); margin-top:6px;">Messages appear as letters when clients open the website. Add a coupon and each client who receives the letter gets their own unique code.</div>
+      <div data-info style="font-size:11px; color:var(--muted); margin-top:6px;">Shown as a letter on the client website. With a coupon, each client gets their own code.</div>
       <div style="display:grid; gap:8px; margin-top:10px;">
         <select id="msgKind">
           <option value="general">General — every client</option>
@@ -3151,7 +3151,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     <div class="card"><div class="eyebrow">${FIN_ALL ? 'Per nail artist' : 'My numbers'}</div><div id="finArtists" style="margin-top:6px;"></div></div>
     <div class="card"><div class="eyebrow">Top services</div><div id="finSvc" style="margin-top:6px;"></div></div>
     ${isOwner ? `<div class="card"><div class="eyebrow">Only you can change this</div><div class="title" style="font-size:15px;">Commission</div>
-      <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Pay = (full service price − studio costs %) × rate. Press-ons also take off the press-on cost first. Loyalty-card rewards and manual discounts are carried by the nail artist (taken off before the rate), except the free base at stamp 10. Birthday, gift and voucher/coupon discounts are covered by the studio. Tips are 100% for the nail artist. A new rate only counts from the month you choose.</div>
+      <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Pay = (price − studio costs %) × rate. Loyalty & manual discounts: nail artist (except free base at stamp 10). Birthday, gifts, vouchers: studio. Tips: 100% nail artist. New rates start from the chosen month.</div>
       <div id="finRates" style="margin-top:8px;"></div></div>` : ''}
     <div style="font-size:10.5px; color:var(--muted); padding:0 6px 10px;">Only confirmed treatments are counted.</div>
   </div>`);
@@ -3194,7 +3194,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         <div style="font-size:28px; font-weight:600; margin-top:2px;">Rp ${rupiah(me ? me.commission + (me.tips||0) : 0)}</div>
         <div style="font-size:11px; color:var(--muted);">${me && me.rate != null ? `${me.rate}% after ${me.cost_pct}% studio costs${me.tips ? ' · includes Rp ' + rupiah(me.tips) + ' in tips' : ''}${me.cancels ? ' · includes Rp ' + rupiah(me.cancel_share) + ' from client cancels (50% of the DP)' : ''}` : 'Your commission rate isn\'t set yet — ask Gisel.'}</div>
         <div class="row" style="gap:6px; margin-top:10px;">${box(r.count, 'treatments')}${box(r.clients, 'clients')}${box('Rp ' + Math.round(r.gross / 1000) + 'K', 'service value')}</div>
-        <div data-info style="font-size:11px; color:var(--muted); margin-top:8px;">Loyalty-card rewards (free designs, 15% off) and manual discounts come off your service value before your rate. The free base at stamp 10, birthday treats, gifts and vouchers are covered by the studio. Tips are 100% yours.</div>
+        <div data-info style="font-size:11px; color:var(--muted); margin-top:8px;">Loyalty & manual discounts come off before your rate. Free base (stamp 10), birthday, gifts, vouchers: studio pays. Tips: 100% yours.</div>
         ${r.pending_count ? `<div style="font-size:11px; color:var(--muted); margin-top:6px;">⏳ ${r.pending_count} treatment${r.pending_count>1?'s':''} waiting for confirmation — counted once confirmed.</div>` : ''}`;
     }
     const arts = (r.artists || []).filter(a => r.all ? (a.count || a.role !== 'Owner') : true);
@@ -3265,7 +3265,7 @@ if (currentUser.role === 'Owner'){
   pages.insertAdjacentHTML('beforeend', `
   <div class="pagesec section-hidden" id="page-clientact">
     <div class="card"><div class="eyebrow">Only you can see this</div><div class="title">Client activity</div>
-      <div data-info style="font-size:11px; color:var(--muted); margin-top:6px;">What clients do on the website: opening it, bookings, DP proofs, letters, downloads, named feedback and more. Anonymous feedback is never tracked.</div>
+      <div data-info style="font-size:11px; color:var(--muted); margin-top:6px;">Client activity on the website. Anonymous feedback is never tracked.</div>
       <div id="caStats" style="margin-top:10px;"></div></div>
     <div class="card"><div class="row" style="justify-content:space-between; align-items:center;"><div class="eyebrow">Clients</div><button class="pill tap" id="caRefresh" style="font-size:10px; padding:4px 9px;">↻ Refresh</button></div>
       <input id="caSearch" placeholder="Search client…" style="width:100%; margin-top:8px;">
@@ -3391,7 +3391,7 @@ pages.insertAdjacentHTML('beforeend', `
   <div class="card">
     <div class="eyebrow">Client website · Trends</div>
     <div class="title">New trend post</div>
-    <div style="font-size:11px; color:var(--muted); margin-top:4px;">Like an Instagram post: one photo, a short caption, and what you recommend. Clients swipe right to save it ♡ and can send “I want this look” to the nail artist’s Client chat.</div>
+    <div style="font-size:11px; color:var(--muted); margin-top:4px;">One photo, a short caption, your recommendation. Clients swipe to save and can send “I want this look”.</div>
     <label id="trPick" class="tap" style="display:flex; align-items:center; justify-content:center; margin-top:12px; aspect-ratio:4/5; max-height:320px; border:1.5px dashed var(--hairline); border-radius:14px; cursor:pointer; overflow:hidden; background:var(--surface); color:var(--muted); font-size:12px;">
       <input id="trFile" type="file" accept="image/*" style="display:none;"><span id="trPickTxt">+ Choose photo</span><img id="trPrev" alt="" style="display:none; width:100%; height:100%; object-fit:cover;"></label>
     <label style="display:block; font-size:10.5px; color:var(--muted); margin:12px 0 6px;">Caption (short)</label>
@@ -3719,7 +3719,7 @@ function renderBkRequests(){
     el.innerHTML += `<div style="margin-top:18px; padding-top:12px; border-top:2px solid var(--text);">
       <div style="font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted);">Confirmed bookings · DP check</div>
       <div style="font-size:13px; font-weight:600; margin-top:2px;">${noDp.length} booking${noDp.length === 1 ? '' : 's'} need a DP check${nNone ? ` · ${nNone} Belum DP` : ''}</div>
-      <div data-info style="font-size:10.5px; color:var(--muted); margin-top:3px;">Tap “✓ DP via IG” when the DP proof arrives in Instagram DM. The booking then leaves this list, the choice is saved in Activity, and Google Calendar updates.</div></div>` +
+      <div data-info style="font-size:10.5px; color:var(--muted); margin-top:3px;">DP proof came by DM? Tap “✓ DP via IG”.</div></div>` +
       noDp.map(a => `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
         <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:13px;">${esc(a.client_name||'Client')}</b><span class="tag" style="${a.dp_status === 'none' ? 'background:#B0566A; color:#fff;' : ''}">${a.dp_status === 'none' ? 'Belum DP' : 'Not checked'}</span></div>
         ${apptLine(a)}${dpPickerHtml(a)}</div>`).join('');
@@ -4045,7 +4045,7 @@ function bkToggle(date, time, open){
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>
       <input id="bkNoteX" placeholder="Note (optional) — e.g. 20 sets for @shop, Fida's cat-eye practice" style="width:100%; margin-top:8px; font-size:12px;">`}
     ${!curSlot.booked && !/^Same session as /.test(curNote) ? `<div style="font-size:12px; font-weight:600; margin:14px 0 4px;">When do you leave?</div>
-      <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Clients must finish 30 minutes before. Earlier clients can stay longer if you leave later.</div>
+      <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Clients finish 30 min before you leave.</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;" id="bkLeave">${bkLeaveOpts(time).map(t => `<button class="pill tap" data-leave="${t}" style="font-size:11.5px; padding:6px 10px;${(curSlot.until || time) === t ? ' background:#111; color:#fff; border-color:#111;' : ''}">${t === time ? 'At ' + t.replace(':','.') : t.replace(':','.')}</button>`).join('')}</div>` : ''}
     ${partners.length ? `<label class="row" style="gap:8px; align-items:flex-start; margin-top:12px; padding:10px; background:var(--tint); border-radius:12px; font-size:12px;"><input type="checkbox" id="bkAlsoPair" style="width:auto; margin-top:2px;" ${!open || partners.every(p => p.label === 'Same session as ' + time.replace(':','.')) ? 'checked' : ''}>
       <span>Also ${open ? 'open' : 'close'} <b>${partners.map(p => p.time.replace(':','.')).join(' & ')}</b>?<br><span style="color:var(--muted); font-size:11px;">Same session as ${time.replace(':','.')}.</span></span></label>` : ''}
@@ -4345,17 +4345,17 @@ function openResched(a){ const paid = a.slot ? true : dpDone(a);
 // Add a line to APP_UPDATES whenever the dashboard gets a new feature (shown for 30 days, once per person).
 var APP_UPDATES = [
   { id:'2026-12-17-resched', date:'2026-12-17', page:'calendar', title:'Reschedule a booking',
-    text:'Open a booking under Bookings and tap ↻ Reschedule to move it to a new date. The client does not need to book or pay a new DP. Choose whether the DP is kept or forfeited, and pick the reason (nail artist, client or other) with a team note. Cancelling now asks for the reason too.' },
+    text:'Bookings → tap a booking → ↻ Reschedule. No new DP needed. Choose DP kept/forfeited and the reason.' },
   { id:'2026-12-17-badges', date:'2026-12-17', page:'chitchat', title:'New-item badges',
-    text:'A number on Chit-chat and Knowledge shows how many things are new since you last opened them. New items get a small NEW tag and changed files get UPDATED. The tags disappear once you have seen them.' },
+    text:'Numbers and NEW / UPDATED tags show what\u2019s new. They disappear once seen.' },
   { id:'2026-12-17-early', date:'2026-12-17', page:'calendar', title:'Early access for VIP & birthday clients',
-    text:'When the new month opens for online booking, VIP clients can book 1 hour earlier, and clients whose birthday falls around those dates (20 days before to 10 days after) can book those dates 1 hour earlier too. Clients booking for their wedding are asked to DM us on Instagram so we can save their date months ahead.' },
+    text:'VIP and birthday clients can book a new month 1 hour early. Weddings: by DM.' },
   { id:'2026-12-17-hold10', date:'2026-12-17', page:'calendar', title:'Website bookings: 10 minutes to pay the DP',
-    text:'Clients who book on the website now have 10 minutes from the moment they tap a time to finish the booking, transfer the DP and upload the proof. During those 10 minutes the time is held for them and other clients see "being booked" with a countdown. If they don\u2019t finish, the booking expires and the time opens again. Instagram DM bookings keep the 12-hour rule.' },
+    text:'Website clients have 10 minutes (after tapping Next) to pay the DP. DM bookings: 12 hours.' },
   { id:'2026-12-17-guide', date:'2026-12-17', page:'knowledge', title:'A short guide to the dashboard',
-    text:'At the top of Knowledge there is now "How the dashboard works": one short topic for each part (Home, Bookings, Treatments, Clients, Evaluasi, what\u2019s new). Tap a topic to open it. Clients have a similar guide on the website menu: "How this website works".' },
+    text:'New in Knowledge: "How the dashboard works".' },
   { id:'2026-12-17-repair', date:'2026-12-17', page:'calendar', title:'Nail repair is now per nail',
-    text:'Nail repair now counts per nail: the time and price you set are for ONE nail. When a repair is booked, the number of nails (1–10) is chosen and the time and estimate add up automatically, on the website too. Please check your own repair time now: open Evaluasi, tap "Cek / ubah durasi treatment saya" and enter how many minutes ONE nail takes you. Price: Rp 5.000 per nail (Gisel Rp 15.000).' },
+    text:'Nail repair is now per nail. Check your time for ONE nail in Evaluasi → "Cek / ubah durasi treatment saya".' },
 ];
 var UNSEEN = { seen:{}, upd:{}, chitchat:0, knowledge:0 }, VISIT_SINCE = {}, UPD_SHOWN = {};
 function seenTag(page, created, updated, note){
@@ -4424,8 +4424,8 @@ const TEAM_GUIDE = [
     b:{ en:['Check in when you arrive (opens 1 hour before your client, closes 5 minutes before).','See what still needs doing today.','Treatment didn\u2019t happen? Tap "Treatment cancelled?" and choose the reason.'],
         id:['Check-in saat datang (buka 1 jam sebelum klien, tutup 5 menit sebelumnya).','Lihat apa yang masih harus dikerjakan hari ini.','Treatment tidak jadi? Ketuk "Treatment batal?" dan pilih alasannya.'] } },
   { k:'book', who:'all', en:['Bookings','Schedule, DP, reschedule, cancel'], id:['Bookings','Jadwal, DP, reschedule, cancel'],
-    b:{ en:['Booking requests: check the DP, then approve. Website clients have 10 minutes to upload the DP; DM bookings 12 hours.','+ Add booking for clients who book by DM.','Tap a booking → ↻ Reschedule to move it (keep or forfeit the DP) or Cancel booking. Always choose the reason.','Tap times in the month view to open or close them.','Times on the website follow the treatment length + a 30-minute break. A long 08:00 booking closes 12:00 by itself and opens 13:00 instead.','Over ±4.5 hours = 2 slots, DP 2× (shown to the client and saved automatically).','Closing a time: choose "When do you leave?". At 12.00 = you leave at 12, morning clients must finish by 11.30. Pick 13.00 if you can stay longer — clients still can\u2019t book 12:00.','Booking by hand on a time that is too short shows a conflict warning. You can still save it on purpose.'],
-        id:['Booking requests: cek DP, lalu approve. Klien website punya 10 menit untuk upload DP; booking lewat DM 12 jam.','+ Add booking untuk klien yang booking lewat DM.','Ketuk booking → ↻ Reschedule untuk pindah jadwal (DP tetap atau hangus) atau Cancel booking. Selalu pilih alasannya.','Ketuk jam di tampilan bulan untuk membuka atau menutupnya.','Jam di website mengikuti lama treatment + istirahat 30 menit. Booking jam 08.00 yang panjang otomatis menutup jam 12.00 dan membuka jam 13.00.','Lebih dari ±4,5 jam = 2 slot, DP 2× (tampil ke klien dan tersimpan otomatis).','Saat menutup jam: pilih "When do you leave?". At 12.00 = kamu pergi jam 12, klien pagi harus selesai jam 11.30. Pilih 13.00 kalau masih bisa lebih lama — klien tetap tidak bisa booking jam 12.00.','Booking manual di jam yang tidak cukup akan muncul peringatan bentrok. Tetap bisa disimpan kalau memang sengaja.'] } },
+    b:{ en:['Booking requests: check the DP, then approve. Website clients have 10 minutes to upload the DP; DM bookings 12 hours.','+ Add booking for clients who book by DM.','Tap a booking → ↻ Reschedule to move it (keep or forfeit the DP) or Cancel booking. Always choose the reason.','Tap times in the month view to open or close them.','Website times = treatment length + 30-min break. Long 08:00 → 12:00 closes, 13:00 opens.','Over ±4.5 h = 2 slots, 2× DP (automatic).','Closing a time? Pick "When do you leave?". At 12.00 = clients finish by 11.30.','Too short for a manual booking? You get a warning; you can still save.'],
+        id:['Booking requests: cek DP, lalu approve. Klien website punya 10 menit untuk upload DP; booking lewat DM 12 jam.','+ Add booking untuk klien yang booking lewat DM.','Ketuk booking → ↻ Reschedule untuk pindah jadwal (DP tetap atau hangus) atau Cancel booking. Selalu pilih alasannya.','Ketuk jam di tampilan bulan untuk membuka atau menutupnya.','Jam website = lama treatment + istirahat 30 menit. 08.00 panjang → 12.00 tutup, 13.00 buka.','Lebih dari ±4,5 jam = 2 slot, DP 2× (otomatis).','Tutup jam? Pilih "When do you leave?". At 12.00 = klien selesai jam 11.30.','Booking manual di jam yang tidak cukup = muncul peringatan. Tetap bisa disimpan.'] } },
   { k:'treat', who:'all', en:['Treatments','Log the price and photos'], id:['Treatments','Catat harga dan foto'],
     b:{ en:['Log each treatment with its price parts and photos.','Deadline: 15 minutes before your next client, or by 20:00 for the last client.','Send the client their Today\u2019s Set (photos stay 7 days).'],
         id:['Catat setiap treatment dengan rincian harga dan foto.','Batas waktu: 15 menit sebelum klien berikutnya, atau jam 20.00 untuk klien terakhir.','Kirim Today\u2019s Set ke klien (foto tersimpan 7 hari).'] } },
@@ -4466,7 +4466,7 @@ document.getElementById('topnav').addEventListener('click', e => { const b = e.t
   ov.innerHTML = `<div style="background:var(--bg); border-radius:20px; padding:22px 18px; max-width:340px; width:100%; text-align:center;">
     <div style="width:72px; height:72px; border-radius:50%; background:var(--tint); margin:0 auto 12px; display:flex; align-items:center; justify-content:center; font-size:30px;">📷</div>
     <b style="font-size:15px;">${idl ? 'Pasang foto profilmu' : 'Add your profile photo'}</b>
-    <div style="font-size:12.5px; line-height:1.55; color:var(--muted); margin-top:6px;">${idl ? 'Fotomu tampil untuk klien saat booking dan di halaman tim, juga di akun klien NG Team milikmu. Pilih foto wajah yang jelas dan rapi.' : 'Clients see your photo when they book and on the team page, and it shows on your NG Team client account too. Pick a clear, neat photo of your face.'}</div>
+    <div style="font-size:12.5px; line-height:1.55; color:var(--muted); margin-top:6px;">${idl ? 'Tampil ke klien saat booking. Pilih foto wajah yang jelas.' : 'Clients see it when they book. Pick a clear photo of your face.'}</div>
     <button class="btn-primary tap" data-teamphoto="${me.id}" style="width:100%; margin-top:14px;">${idl ? 'Upload foto' : 'Upload photo'}</button>
     <button class="btn-ghost tap" data-photolater style="width:100%; margin-top:8px;">${idl ? 'Nanti saja' : 'Later'}</button></div>`;
   document.body.appendChild(ov);
@@ -4580,7 +4580,7 @@ if (document.getElementById('page-website')){
       <div id="bkArtistSlots"></div>
       ${isOwner ? `<div data-info style="font-size:10.5px; color:var(--muted); margin-top:4px;">Google Calendar invite emails (only the owner can change these; never shown to clients)</div>
       <div id="bkCalEmails">${people.map(p => `<div class="row" style="gap:6px; align-items:center; margin-bottom:4px;"><span style="flex:1; font-size:11.5px;">${esc(p.name)}</span><input class="bkCalEmail" data-id="${p.id}" type="email" value="${esc(p.calEmail||'')}" placeholder="name@gmail.com" style="flex:2.6; font-size:12px; padding:7px 8px;" /></div>`).join('')}</div>` : ''}
-      <div data-info style="font-size:10.5px; color:var(--muted); margin-top:4px;">Per service: duration in minutes, and below it the price estimate in thousands (e.g. 175-225) shown to clients — columns Owner / Senior / Junior. Empty duration = not offered with that level.</div>
+      <div data-info style="font-size:10.5px; color:var(--muted); margin-top:4px;">Per service: minutes, and below it the price in thousands (e.g. 175-225). Empty = not offered.</div>
       <div id="bkSvcTable"></div>
       <button class="btn-primary tap" id="bkSetSave">Save booking settings</button>
     </div></div>`);
@@ -4971,7 +4971,7 @@ async function openDurationCheck(force){
   ov.innerHTML = `<div style="background:var(--bg); width:100%; max-width:440px; max-height:92vh; overflow:auto; border-radius:22px 22px 0 0; padding:20px 18px 26px;">
     <div class="eyebrow">Cek bulanan</div>
     <div class="title" style="font-size:15px;">Durasi treatment kamu</div>
-    <div style="font-size:12px; margin-top:6px; line-height:1.5;">Apakah perkiraan waktu kamu untuk setiap treatment masih sama? Ubah angkanya kalau sekarang sudah lebih cepat atau lebih lama. Durasi ini dipakai untuk mengatur jadwal booking klien.</div>
+    <div style="font-size:12px; margin-top:6px; line-height:1.5;">Masih sama? Ubah kalau sekarang lebih cepat/lama. Dipakai untuk jadwal booking klien.</div>
     ${groups.map(([g, list]) => `<div style="font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:14px 0 6px;">${GL[g]}</div>
       ${list.map(x => `<div class="row" style="gap:8px; align-items:center; padding:4px 0; border-top:1px dotted var(--hairline);">
         <span style="flex:1; font-size:12px;">${esc(x.id || x.en)}</span>
@@ -5234,7 +5234,7 @@ function plForm(which, after){
   const sh = ciSheet(`<div class="eyebrow">${ct('Rencana harian', 'Daily plan')}</div><div class="title" style="font-size:18px; margin-top:4px;">${esc(plFmt(d))}</div>
     ${((which === 'b' ? PL.mb : PL.mt) || []).map(m => `<div style="background:var(--tint); border-radius:12px; padding:10px 12px; margin:8px 0 4px;">
       <div style="font-size:12.5px; font-weight:600;">${plModelLine(m)}</div>
-      <div style="font-size:11px; color:var(--muted); margin:3px 0 6px;">${ct('Jam sesi model sudah tercatat. Tulis apa yang mau kamu pelajari di sesi ini (nanti otomatis masuk ke penilaian sesi model).', 'The model session is already on your plan. Write what you want to learn in it (it carries over to the model-session evaluation).')}</div>
+      <div style="font-size:11px; color:var(--muted); margin:3px 0 6px;">${ct('Sesi model sudah tercatat. Mau belajar apa di sesi ini?', 'The model session is on your plan. What do you want to learn?')}</div>
       <textarea data-plfocus="${m.id}" maxlength="1500" rows="2" placeholder="${ct('Contoh: shaping almond simetris, overlay lebih tipis di pinggir', 'E.g. symmetric almond shaping, thinner overlay at the edges')}" style="font-size:16px; min-height:52px;">${esc(m.focus || '')}</textarea></div>`).join('')}
     <div style="font-size:11.5px; color:var(--muted); margin:8px 0 6px;">${((which === 'b' ? PL.mb : PL.mt) || []).length ? ct('Di luar sesi model, mau ngapain aja di jam kosong? Owner langsung dapat notifikasi.', 'Outside the model session, what will you work on in your free time? The owner gets a notification.') : ct('Mau ngapain aja hari itu di waktu kosong? Owner langsung dapat notifikasi.', 'What will you work on in your free time that day? The owner gets a notification.')}</div>
     <div data-plrows>${(cur ? cur.items : [{}]).map(plRow).join('')}</div>
@@ -5427,7 +5427,7 @@ window.loadCiEval = async function(){
   const stx = i => i.status === 'on_time' ? '✅ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'approved' ? '☑️ ' + ct('Banding diterima · tidak telat', 'Appeal approved · on time') : i.status === 'late' ? '⏰ ' + ct(`${i.at} (batas ${i.due})`, `${i.at} (due ${i.due})`) : i.status === 'pending' ? '⏳ ' + ct(`batas ${i.due}`, `due ${i.due}`) : '😢 ' + ct(`Tidak check-in (batas ${i.due})`, `No check-in (due ${i.due})`);
   const box2 = (n, l) => `<div class="stat"><div class="num">${n}</div><div class="label">${l}</div></div>`;
   let html = `<details class="card ciRules" style="margin-top:6px;"><summary style="font-size:12px; font-weight:600; cursor:pointer;">ℹ️ ${ct('Aturan check-in & standby', 'Check-in & standby rules')}</summary>
-    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Pagi (mulai sebelum jam 11): standby 15 menit sebelum jadwal. Siang/sore (jam 11 ke atas): 30 menit sebelum. Berlaku juga untuk hari model dan training. Check-in dibuka 1 jam sebelum, ditutup 5 menit sebelum jadwal. Closing paling lambat 19:00.', 'Morning (starts before 11:00): standby 15 min before the schedule. Midday onwards (11:00 and later): 30 min before. Model and training days too. Check-in opens 1 h before and closes 5 min before the schedule. Closing by 19:00.')}</div></details>`;
+    <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Standby: 15 menit sebelum (pagi) · 30 menit sebelum (jam 11 ke atas). Check-in buka 1 jam sebelum, tutup 5 menit sebelum. Closing maks. 19.00.', 'Standby: 15 min before (morning) · 30 min before (11:00+). Check-in opens 1 h before, closes 5 min before. Closing by 19:00.')}</div></details>`;
   html += (data.people || []).map(p => {
     const counted = p.on_time + p.approved + p.late + p.missed, pct = counted ? Math.round((p.on_time + p.approved) / counted * 100) : null;
     const appeals = (p.items || []).filter(i => i.appeal);
@@ -5571,7 +5571,7 @@ window.lbLoad = async function(){
   box.innerHTML = `<div class="lbPaper" id="lbPaper"><div class="lbStamp">TO: OWNER<br>NG ✉</div>
     <div class="eyebrow">${ct('Kotak surat tim', 'Team letter box')}</div>
     <div class="title" style="font-size:18px; margin-top:4px;">${ct('Surat untuk owner', 'A letter to the owner')}</div>
-    <div style="font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.5;">${ct('Ada yang bikin kamu nggak nyaman, atau ide supaya studio makin enak? Tulis aja di sini. Yang baca cuma owner.', 'Something bothering you, or an idea to make the studio better? Write it here. Only the owner reads it.')}</div>
+    <div style="font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.5;">${ct('Ada yang mengganggu atau punya ide? Tulis di sini. Cuma owner yang baca.', 'Something bothering you, or an idea? Only the owner reads it.')}</div>
     <div style="font-size:11.5px; font-weight:600; margin:12px 0 6px;">${ct('Ini surat…', 'This is a…')}</div>
     <div class="row" style="gap:6px; flex-wrap:wrap;">${chip('data-lbkind', 'suggestion', lbKind('suggestion'), LB.kind === 'suggestion')}${chip('data-lbkind', 'complaint', lbKind('complaint'), LB.kind === 'complaint')}</div>
     <div style="font-size:11.5px; font-weight:600; margin:12px 0 6px;">${ct('Tentang…', 'About…')}</div>
@@ -5602,7 +5602,7 @@ document.addEventListener('click', async e => {
   const { error } = await sb.rpc('ngd_letter_send', { p_kind: LB.kind, p_topic: LB.topic, p_about: LB.about, p_body: body });
   if (error) { sd.disabled = false; msg.textContent = error.message; return; }
   paper.classList.add('lbSent');
-  setTimeout(() => { LB = { kind: null, topic: null, about: null }; lbLoad().then(() => { const p2 = document.getElementById('lbPaper'); if (p2) p2.insertAdjacentHTML('afterbegin', `<div style="background:#fff; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:10px;">💌 ${ct('Suratmu sudah terkirim ke owner. Terima kasih sudah membantu studio jadi lebih baik.', 'Your letter was sent to the owner. Thank you for helping the studio get better.')}</div>`); }); }, 900);
+  setTimeout(() => { LB = { kind: null, topic: null, about: null }; lbLoad().then(() => { const p2 = document.getElementById('lbPaper'); if (p2) p2.insertAdjacentHTML('afterbegin', `<div style="background:#fff; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:10px;">💌 ${ct('Terkirim ke owner. Terima kasih!', 'Sent to the owner. Thank you!')}</div>`); }); }, 900);
 });
 
 // Home nudge: late treatments the artist still needs to explain
