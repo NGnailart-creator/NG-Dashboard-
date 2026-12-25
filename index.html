@@ -89,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261225002001';
+(function(){ var B='20261225002002';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -4334,7 +4334,36 @@ function bkPartners(date, time, open){
   return (d.slots||[]).filter(x => x.time !== time && x.group === me.group && !x.booked && x.open !== open);
 }
 function bkLeaveOpts(time){ const [h, m] = time.split(':').map(Number), b = h*60 + m; return [0, 30, 60, 90, 120].map(x => { const t = b + x; return String(Math.floor(t/60)).padStart(2,'0') + ':' + String(t%60).padStart(2,'0'); }); }
-function bkToggle(date, time, open){
+// ---- booking helper: duration of the chosen services, does it fit, which later times it takes, better times this month
+const bkMin = t => { const [h, m] = t.split(/[:.]/).map(Number); return h * 60 + (m || 0); }, bkHM = m => String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0');
+const bkTier = id => ({ 'Owner':'owner', 'Senior artist':'senior' })[(people.find(p => p.id === id) || {}).role] || 'junior';
+const bkDur = m => { const h = Math.floor(m / 60), r = m % 60; return [h ? h + trL(' jam', 'h') : '', r ? r + trL(' menit', 'm') : ''].filter(Boolean).join(' '); };
+// same sum as the server (ngd__compute_services): longest treatment + removal + design + repair
+function bkDuration(svc, tier){ let base = 0, rest = 0; ((BOOK_CFG || {}).services || []).forEach(x => { if (!svc[x.key] || x.min[tier] == null) return; const m = x.min[tier] * (x.per_nail ? svc[x.key] : 1); if ((x.group || 'base') === 'base') base = Math.max(base, m); else rest += m; }); return base + rest; }
+function bkFit(date, time, dur){
+  const d = BK_MDATA.find(x => x.date === date), me = bkMin(time), buf = (BOOK_CFG || {}).buffer_min || 30, shut = (BOOK_CFG || {}).close_min || 1200, end = me + dur; if (!d) return { ok: end <= shut, end, takes: [] };
+  const mine = (d.slots || []).find(x => x.time === time) || {}; let hit = null; const takes = [], seen = new Set();
+  const clash = (a, b, name) => { if (me < b + buf && a < end + buf && (!hit || a < hit.at)) hit = { at: a, name }; };
+  (d.slots || []).forEach(x => { const m = bkMin(x.time); if (x.time === time) return;
+    if (x.booked){ const k = x.booked.start + x.booked.client; if (!seen.has(k) && x.booked.start !== time){ seen.add(k); clash(bkMin(x.booked.start), bkMin(x.booked.end), x.booked.client); } return; }
+    if (!x.open){ if (/^Same session as /.test(x.label || '')) return;
+      if (x.client_id || /@/.test(x.label || '')) return clash(m, m + 120, String(x.label || trL('klien', 'a client')).split('@')[0].trim());
+      if (m > me && end + buf > (x.until ? bkMin(x.until) : m)){ if (!hit || m < hit.at) hit = { at: m, name: x.training ? 'Training' : (x.label || trL('jam ditutup', 'closed time')) }; } return; }
+    if (m > me && m < end + buf && !(mine.group >= 0 && x.group === mine.group)) takes.push(x.time); });
+  return { ok: !hit && end <= shut, hit, end, late: end > shut, takes };
+}
+function bkBetter(date, time, dur){
+  const f = bkFit(date, time, dur), now = todayISO(), am = bkMin(time) < 660, long = dur >= 240, short = dur <= 150;
+  const all = BK_MDATA.filter(d => d.date >= now).flatMap(d => (d.slots || []).filter(x => x.open && !x.booked && !(d.date === date && x.time === time)).map(x => ({ date: d.date, time: x.time, group: x.group, ...bkFit(d.date, x.time, dur) })))
+    .filter(x => x.ok).sort((a, b) => (a.date !== date) - (b.date !== date) || Math.abs(new Date(a.date) - new Date(date)) - Math.abs(new Date(b.date) - new Date(date)) || (long ? (bkMin(a.time) >= 660) - (bkMin(b.time) >= 660) : 0) || a.takes.length - b.takes.length || (long ? bkMin(a.time) - bkMin(b.time) : short ? bkMin(b.time) - bkMin(a.time) : 0));
+  const same = all.filter(x => x.date === date);
+  if (!f.ok) return { why: trL('Jam yang muat:', 'Times that fit:'), list: all.slice(0, 3) };
+  if (long && !am){ const l = all.filter(x => bkMin(x.time) < 660).slice(0, 3); return l.length ? { why: trL('Treatment panjang lebih pas pagi:', 'Long treatments fit better in the morning:'), list: l } : null; }
+  if (short && am){ const l = same.filter(x => bkMin(x.time) >= 660 && !x.takes.length).slice(0, 3); return l.length ? { why: trL('Treatment singkat. Simpan pagi untuk yang panjang:', 'Short treatment. Keep the morning for long ones:'), list: l } : null; }
+  if (f.takes.length){ const l = same.filter(x => !x.takes.length).slice(0, 3); return l.length ? { why: trL('Tanpa menutup slot lain:', 'Without closing another slot:'), list: l } : null; }
+  return null;
+}
+function bkToggle(date, time, open, pre){
   const who = bkArtistName(), when = `${dayLabel(date)} ${time.replace(':','.')}`;
   const partners = bkPartners(date, time, open);
   const curSlot = ((BK_MDATA.find(x => x.date === date) || {}).slots || []).find(x => x.time === time) || {};
@@ -4350,7 +4379,7 @@ function bkToggle(date, time, open){
   const ov = document.createElement('div');
   ov.style.cssText = 'position:fixed; inset:0; background:rgba(20,20,20,.45); z-index:9999; display:flex; align-items:flex-end; justify-content:center;';
   ov.innerHTML = `<div style="background:var(--bg,#FFF7EF); width:100%; max-width:480px; max-height:92vh; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:22px 22px 0 0; padding:20px 18px 26px; box-shadow:0 -10px 40px rgba(0,0,0,.18);">
-    <div class="eyebrow">${open ? 'Closed time' : 'Close time'}</div>
+    <div class="eyebrow">${open ? 'Closed time' : pre && pre.detail ? trL('Detail booking', 'Booking details') : 'Close time'}</div>
     <div class="title" style="font-size:17px; margin-top:2px;">${esc(when)} · ${esc(who)}</div>
     ${trCard}
     ${open && !trOnly && !/^Same session as /.test(curNote) ? `<button class="btn-primary tap" id="bkToBooking" style="width:100%; margin-top:12px;">📋 Add booking details</button>
@@ -4365,6 +4394,7 @@ function bkToggle(date, time, open){
       <input id="bkForQ" placeholder="Type a name, @instagram or phone…" autocapitalize="off" autocomplete="off" style="width:100%;">
       <div id="bkForList" style="display:grid; gap:5px; margin-top:6px;"></div>
       <div id="bkForSel" style="margin-top:6px;"></div>
+      <div id="bkSvcBox"></div>
       <div style="font-size:12px; font-weight:600; margin:12px 0 6px;">Or block it for</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div><div id="bkTrBox"></div>
       <input id="bkNoteX" placeholder="Note (optional) — e.g. 20 sets for @shop, Fida's cat-eye practice" style="width:100%; margin-top:8px; font-size:12px;">`}
@@ -4378,7 +4408,7 @@ function bkToggle(date, time, open){
   document.body.appendChild(ov);
   const close = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ov.remove(); window.scrollTo(0, openY); bkToAnchor(); };
   ov.addEventListener('click', e => { if (e.target === ov) close(); });
-  { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { close(); openBookingForm({ client: curSlot.client_id || '', date, time }); }; }
+  { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { const c = clients.find(x => x.id === curSlot.client_id); close(); bkToggle(date, time, false, { sel: c ? { type:'client', id:c.id, label:c.name } : null, detail:true }); }; }
   // training with who? shown once "Team training" is chosen (owner & admin only)
   let trAsk = !!TRN; const notePh = (ov.querySelector('#bkNoteX') || {}).placeholder || '';
   const drawTr = () => { const bx = ov.querySelector('#bkTrBox'); if (!bx) return; bx.innerHTML = trAsk && isOwnerOrAdmin ? trPickHtml(trHost, TRW) : '';
@@ -4390,7 +4420,44 @@ function bkToggle(date, time, open){
     sb2.disabled = true; const er = await saveTr(ov.querySelector('#bkTrNote').value.trim()); if (er){ sb2.disabled = false; return alert(er.message); } close(); renderBkMonth(); }; }
   drawTr();
   // who-is-it-for: search saved clients by name, Instagram or phone
-  let SEL = { type:'none' }, REASON = '';
+  let SEL = (pre && pre.sel) || { type:'none' }, REASON = '';
+  // what will be done: services → estimate, better times, next slots to close (clients only, not press-on / training / day off)
+  const SVC = { ...((pre && pre.svc) || {}) }; let DPS = (pre && pre.dp) || '', KEEP = new Set();
+  const svcArtist = document.getElementById('bkSchArtist').value, svcTier = bkTier(svcArtist);
+  const svcOn = () => !open && !REASON && (SEL.type !== 'none' || !!((ov.querySelector('#bkForQ') || {}).value || '').trim());
+  const svcList = () => ((BOOK_CFG || {}).services || []).filter(x => x.min[svcTier] != null), svcName = x => trL(x.id, x.en);
+  const svcBase = () => svcList().some(x => (x.group || 'base') === 'base' && SVC[x.key]);
+  const svcText = () => svcList().filter(x => SVC[x.key]).map(x => svcName(x).replace(/ \(per (nail|kuku)\)/, '') + (x.per_nail ? ' ×' + SVC[x.key] : '')).join(' + ');
+  const svcClose = () => svcOn() && svcBase() ? bkFit(date, time, bkDuration(SVC, svcTier)).takes.filter(t => !KEEP.has(t)) : [];
+  const drawSvc = () => {
+    const bx = ov.querySelector('#bkSvcBox'); if (!bx) return; const ok = ov.querySelector('#bkTgOk'), pair = ov.querySelector('#bkAlsoPair');
+    const full = svcOn() && SEL.type === 'client' && svcBase(); ok.textContent = full ? trL('Simpan booking', 'Save booking') : 'Close';
+    if (pair) pair.closest('label').style.display = full ? 'none' : '';
+    if (!svcOn()) { bx.innerHTML = ''; return; }
+    if (!BOOK_CFG) { bx.innerHTML = ''; loadBookCfg().then(drawSvc); return; }
+    const chip = (attr, txt, on) => `<button class="pill tap" ${attr} aria-pressed="${!!on}" style="font-size:12px; padding:8px 12px; text-align:left;${on ? ' background:#111; color:#fff; border-color:#111;' : ' background:#fff;'}">${txt}</button>`;
+    const grp = [['base', 'Treatment'], ['removal', 'Remove'], ['design', trL('Desain', 'Design')], ['extra', trL('Tambahan', 'Extra')]].map(([g, l]) => { const L = svcList().filter(x => (x.group || 'base') === g); return L.length ? `<div style="font-size:11px; color:var(--muted); margin:11px 0 5px;">${l}</div><div class="row" style="gap:6px; flex-wrap:wrap;">${L.map(x => chip(`data-svc="${x.key}"`, esc(svcName(x)), SVC[x.key])).join('')}${L.filter(x => x.per_nail && SVC[x.key]).map(x => `<span class="row" style="gap:8px; font-size:12px;"><button class="pill tap" data-svcn="${x.key}|-1" aria-label="-" style="width:34px; height:34px; padding:0;">−</button><b>${SVC[x.key]} ${trL('kuku', SVC[x.key] > 1 ? 'nails' : 'nail')}</b><button class="pill tap" data-svcn="${x.key}|1" aria-label="+" style="width:34px; height:34px; padding:0;">+</button></span>`).join('')}</div>` : ''; }).join('');
+    let est = '';
+    if (svcBase()){
+      const dur = bkDuration(SVC, svcTier), f = bkFit(date, time, dur), b = bkBetter(date, time, dur), dot = t => t.replace(':', '.');
+      est = `<div style="border-top:1px solid var(--hairline); margin-top:13px; padding-top:12px;"><div class="row" style="justify-content:space-between; align-items:baseline;"><b style="font-size:19px; font-weight:600;">± ${bkDur(dur)}</b><span style="font-size:13px; font-weight:600;">${dot(time)} → ${bkHM(f.end)}</span></div>
+        ${f.hit ? `<div style="font-size:12px; font-weight:600; color:#B0566A; margin-top:6px;">${trL('Tidak muat', 'Does not fit')} · ${esc(f.hit.name)} ${bkHM(f.hit.at)}</div>` : f.late ? `<div style="font-size:12px; font-weight:600; color:#B0566A; margin-top:6px;">${trL('Selesai lewat jam studio tutup', 'Ends after the studio closes')} (${bkHM((BOOK_CFG || {}).close_min || 1200)})</div>` : ''}
+        ${dur > 270 ? `<div style="font-size:12px; font-weight:600; margin-top:6px;">${trL('Lebih dari 4,5 jam = 2 slot, 2 DP', 'Over 4.5 hours = 2 slots, 2 DP')}</div>` : ''}
+        ${b && b.list.length ? `<div style="font-size:12px; margin:10px 0 6px;">${b.why}</div><div class="row" style="gap:6px; flex-wrap:wrap;">${b.list.map(x => chip(`data-svcgo="${x.date}|${x.time}"`, `${x.date === date ? '' : esc(dayLabel(x.date)) + ' '}${dot(x.time)}`)).join('')}</div>` : b && !f.ok ? `<div style="font-size:12px; margin-top:8px;">${trL('Tidak ada jam lain yang muat bulan ini.', 'No other time fits this month.')}</div>` : ''}
+        ${f.takes.length ? `<div style="font-size:12px; font-weight:600; margin:13px 0 2px;">${trL('Saran: tutup juga', 'Suggested: also close')}</div>${f.takes.map(t => `<label class="row" style="gap:9px; padding:7px 0; font-size:13px;"><input type="checkbox" data-svctake="${t}" ${KEEP.has(t) ? '' : 'checked'} style="width:20px; height:20px; margin:0;"><span><b>${dot(t)}</b> <span style="color:var(--muted);">${trL('klien ini selesai', 'this client ends')} ${bkHM(f.end)}</span></span></label>`).join('')}` : ''}</div>
+        ${SEL.type === 'client' ? `<div style="font-size:12px; font-weight:600; margin:13px 0 6px;">DP</div><div class="row" style="gap:6px; flex-wrap:wrap;">${[['ig', 'DP via IG'], ['none', trL('Belum DP', 'No DP yet')], ['website', 'DP via website'], ['personal', trL('Langsung ke nail artist', 'Paid personally')]].map(([k, l]) => chip(`data-svcdp="${k}"`, l, DPS === k)).join('')}</div>`
+          : `<div style="font-size:12px; color:var(--muted); margin-top:11px;">${trL('Simpan sebagai klien baru dulu = jadi booking lengkap.', 'Save as a new client first = a full booking.')}</div>`}`;
+    } else if (Object.keys(SVC).length) est = `<div style="font-size:12px; color:var(--muted); margin-top:11px;">${trL('Pilih treatment-nya dulu.', 'Choose a treatment first.')}</div>`;
+    bx.innerHTML = `<div style="background:var(--tint); border-radius:16px; padding:13px 14px 14px; margin-top:12px;"><div style="font-size:13px; font-weight:600;">${trL('Mau dikerjakan apa?', 'What will be done?')}</div>${grp}${est}</div>`;
+  };
+  ov.addEventListener('change', e => { const t = e.target.dataset && e.target.dataset.svctake; if (t) e.target.checked ? KEEP.delete(t) : KEEP.add(t); });
+  ov.addEventListener('click', e => {
+    const n = e.target.closest('[data-svcn]'); if (n){ const [k, v] = n.dataset.svcn.split('|'); SVC[k] = Math.min(10, Math.max(1, SVC[k] + +v)); return drawSvc(); }
+    const v = e.target.closest('[data-svc]'); if (v){ const k = v.dataset.svc, x = svcList().find(q => q.key === k), g = x.group || 'base';
+      if (SVC[k]) delete SVC[k]; else { const on = svcList().filter(q => (q.group || 'base') === g && SVC[q.key]); if (g === 'removal' || g === 'design') on.forEach(q => delete SVC[q.key]); else if (g === 'base' && on.length >= 2) delete SVC[on[0].key]; SVC[k] = 1; } return drawSvc(); }
+    const dp = e.target.closest('[data-svcdp]'); if (dp){ DPS = dp.dataset.svcdp; return drawSvc(); }
+    const go = e.target.closest('[data-svcgo]'); if (go){ const [d2, t2] = go.dataset.svcgo.split('|'), q = ov.querySelector('#bkForQ'), sel = SEL.type === 'none' ? { type:'text', label:q.value.trim() } : SEL; const nt = ov.querySelector('#bkNoteX').value; ov.remove(); bkToggle(d2, t2, false, { sel, svc: SVC, dp: DPS, note: nt, detail: pre && pre.detail }); }
+  });
   const norm = v => String(v||'').toLowerCase().replace(/^@+/, '').trim(), digits = v => String(v||'').replace(/\D/g, '');
   const clientLabel = c => c.name + (c.instagram ? ' @' + String(c.instagram).replace(/^@+/, '') : '');
   const drawFor = () => {
@@ -4407,17 +4474,18 @@ function bkToggle(date, time, open){
     const av = c => `<span style="width:28px; height:28px; border-radius:50%; overflow:hidden; background:var(--tint); display:inline-flex; align-items:center; justify-content:center; font-size:11px; flex:none;">${c.photo && CLIENT_PHOTO_URLS[c.photo] ? `<img src="${CLIENT_PHOTO_URLS[c.photo]}" style="width:100%; height:100%; object-fit:cover;">` : esc((c.name||'?').slice(0,1).toUpperCase())}</span>`;
     const pHits = t ? Object.values(PERSONS).filter(pp => norm(pp.name).includes(t) || hits.some(c => c.id === pp.client_id)).slice(0, 6) : [];
     list.innerHTML = pHits.map(pp => { const pc = clients.find(c => c.id === pp.client_id) || {}; return row(`data-forperson="${pp.id}"`, `<span style="width:28px; text-align:center;">👤</span><span><b style="font-weight:600;">${esc(pp.name)}</b> <span class="pbub">${esc(pp.relation || 'person')} · akun ${esc(pc.name || '')}</span><br><span style="font-size:10.5px; color:var(--muted);">Booked & billed on ${esc(pc.name || '')}'s account</span></span>`, SEL.type === 'client' && SEL.person === pp.id); }).join('') + hits.map(c => row(`data-forclient="${c.id}"`, `${av(c)}<span><b style="font-weight:600;">${esc(c.name)}</b><br><span style="font-size:10.5px; color:var(--muted);">${[c.instagram ? '@' + esc(String(c.instagram).replace(/^@+/, '')) : '', esc(c.phone||''), (c.visits||0) + ' visits'].filter(Boolean).join(' · ')}</span></span>`, SEL.type === 'client' && SEL.id === c.id)).join('')
-      + (t ? row('data-forfree="1"', `<span style="width:28px; text-align:center;">✎</span><span>Use “${esc(q.value.trim())}”<br><span style="font-size:10.5px; color:var(--muted);">${hits.length ? 'Someone else, not a saved client' : 'Not a saved client — that’s fine'}</span></span>`, eff === 'text') : '')
-      + (t ? row('data-fornew="1"', `<span style="width:28px; text-align:center; font-size:16px;">＋</span><span><b style="font-weight:600;">Save as new client</b><br><span style="font-size:10.5px; color:var(--muted);">Quick contact: name, Instagram, WhatsApp</span></span>`, false) : '')
+      + (t && SEL.type !== 'client' ? row('data-forfree="1"', `<span style="width:28px; text-align:center;">✎</span><span>Use “${esc(q.value.trim())}”<br><span style="font-size:10.5px; color:var(--muted);">${hits.length ? 'Someone else, not a saved client' : 'Not a saved client — that’s fine'}</span></span>`, eff === 'text') : '')
+      + (t && SEL.type !== 'client' ? row('data-fornew="1"', `<span style="width:28px; text-align:center; font-size:16px;">＋</span><span><b style="font-weight:600;">Save as new client</b><br><span style="font-size:10.5px; color:var(--muted);">Quick contact: name, Instagram, WhatsApp</span></span>`, false) : '')
       + `<div id="bkNewBox"></div>`
       + row('data-fornone="1"', `<span style="width:28px; text-align:center;">⊘</span><span>No client — just closing</span>`, eff === 'none');
     ov.querySelectorAll('[data-forreason]').forEach(b => { const on = REASON === b.dataset.forreason; b.style.background = on ? 'var(--text)' : ''; b.style.color = on ? 'var(--bg)' : ''; });
     const who = eff === 'none' ? '' : (eff === 'text' && SEL.type === 'none' ? q.value.trim() : SEL.label);
     { const lw = ov.querySelector('#bkLeaveWrap'); if (lw) lw.style.display = who ? 'none' : ''; }
+    drawSvc();
     sel.innerHTML = !who && !REASON ? '' : `<div style="font-size:11.5px;">Closing for: <b>${esc([REASON, who].filter(Boolean).join(' · '))}</b>${SEL.type === 'client' ? ' <span style="color:var(--muted);">· linked to client card</span>' : ''}</div>`;
   };
   if (!open){
-    const q = ov.querySelector('#bkForQ');
+    const q = ov.querySelector('#bkForQ'); if (SEL.type !== 'none') q.value = SEL.label; if (pre && pre.note) ov.querySelector('#bkNoteX').value = pre.note;
     q.addEventListener('input', () => { SEL = { type:'none' }; drawFor(); });
     ov.addEventListener('click', e => {
       if (e.target.closest('[data-fornew]')){
@@ -4477,7 +4545,27 @@ function bkToggle(date, time, open){
       close(); renderBkMonth();
     };
   }
+  // full booking: client + services + DP, then close the suggested next times
+  const saveBooking = async () => {
+    if (!DPS) return alert(trL('Pilih status DP dulu.', 'Choose the DP status first.'));
+    const f = bkFit(date, time, bkDuration(SVC, svcTier)); if (!f.ok && !confirm(f.hit ? trL(`Bentrok dengan ${f.hit.name} jam ${bkHM(f.hit.at)}. Tetap simpan?`, `Clashes with ${f.hit.name} at ${bkHM(f.hit.at)}. Save anyway?`) : trL('Selesai lewat jam studio tutup. Tetap simpan?', 'Ends after the studio closes. Save anyway?'))) return;
+    const btn = ov.querySelector('#bkTgOk'), takes = svcClose(), old = btn.textContent, back = m => { btn.disabled = false; btn.textContent = old; alert(m); }; btn.disabled = true; btn.textContent = 'Saving…';
+    const p = { p_client: SEL.id, p_artist: svcArtist, p_date: date, p_time: time, p_services: svcList().filter(x => SVC[x.key]).map(x => x.per_nail ? x.key + '*' + SVC[x.key] : x.key), p_note: ov.querySelector('#bkNoteX').value.trim() || null, p_force: false };
+    let r = await sb.rpc('ngd_team_book', p);
+    if (r.error && /CONFLICT:/.test(r.error.message)){ const why = r.error.message.split('CONFLICT:')[1];
+      if (/taken|held/.test(why) && !curSlot.client_id && !confirm(why === 'held' ? trL('Klien lain sedang booking jam ini di website. Tetap simpan?', 'Another client is booking this time on the website. Save anyway?') : trL('Jam ini sudah ada booking. Tetap simpan?', 'This time already has a booking. Save anyway?'))) return back(trL('Belum disimpan.', 'Not saved.'));
+      r = await sb.rpc('ngd_team_book', { ...p, p_force: true }); }
+    if (r.error) return back(r.error.message);
+    const bad = [], chk = (x, l) => { if (x.error) bad.push(l + ': ' + x.error.message); };
+    chk(await sb.rpc('ngd_set_dp', { p_id: r.data, p_status: DPS }), 'DP');
+    if (SEL.person) chk(await sb.rpc('ngd_team_booking_for', { p_appt: r.data, p_person: SEL.person }), SEL.label);
+    for (const t of takes) chk(await sb.rpc('ngd_set_slot', { p_artist: svcArtist, p_date: date, p_time: t, p_open: false, p_label: `Same session as ${time.replace(':', '.')}`, p_client: null }), t);
+    if (bad.length) alert(trL('Booking tersimpan, tapi ada yang gagal:', 'Booking saved, but this failed:') + '\n' + bad.join('\n'));
+    close(); renderBkMonth(); loadAppts(); reloadCal();
+  };
   ov.querySelector('#bkTgOk').onclick = async () => {
+    if (svcOn() && SEL.type === 'client' && svcBase()) return saveBooking();
+    const svcNote = svcOn() && svcBase() ? svcText() + ' ±' + bkDur(bkDuration(SVC, svcTier)) : '', takes = svcClose();
     let label = null, clientId = null;
     if (!open){
       const q = ov.querySelector('#bkForQ');
@@ -4486,6 +4574,7 @@ function bkToggle(date, time, open){
       if (SEL.type === 'client') clientId = SEL.id;
       if (REASON) label = label ? REASON + ' · ' + label : REASON;
       const note = (ov.querySelector('#bkNoteX') || {}).value ? ov.querySelector('#bkNoteX').value.trim() : '';
+      if (svcNote) label = label + ' · ' + svcNote;
       if (note) label = label ? label + ' · ' + note : '📝 ' + note;
     }
     const also = partners.length && ov.querySelector('#bkAlsoPair') && ov.querySelector('#bkAlsoPair').checked ? partners : [];
@@ -4500,9 +4589,10 @@ function bkToggle(date, time, open){
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
     const pLabel = linked ? `Same session as ${time.replace(':','.')}` : !open && label ? (SEL.type === 'none' ? label : `Same session as ${time.replace(':','.')}`) : null;
     for (const p of also){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: p.time, p_open: open, p_label: pLabel, p_client: null }); if (r.error) alert(`${p.time}: ${r.error.message}`); }
+    for (const t of takes){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: t, p_open: false, p_label: `Same session as ${time.replace(':','.')}`, p_client: null }); if (r.error) alert(`${t}: ${r.error.message}`); }
     close(); renderBkMonth();
   };
-  setTimeout(() => { const f = ov.querySelector('#bkForQ'); if (f) f.focus({ preventScroll:true }); }, 50);
+  setTimeout(() => { const f = ov.querySelector('#bkForQ'); if (f && !pre) f.focus({ preventScroll:true }); }, 50);
 }
 document.addEventListener('click', async e => {
   const sl = e.target.closest('[data-bkslot]');
