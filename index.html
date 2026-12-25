@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+<script defer src="vendor/frames.js?v=1"></script>
 <title>NG Nail Art Dashboard</title>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/favicon.png">
@@ -88,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261225002000';
+(function(){ var B='20261225002001';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -1226,7 +1227,9 @@ pages.insertAdjacentHTML('beforeend', `
   </div>
 </div>`);
 let CHITCHAT_POSTS = []; // loaded from ngd_chitchat
-function teamAvatar(name, size){
+// this month's Best of the month winner wears the frame wherever the avatar is shown (window.AW_WEAR is set by loadAwards)
+function teamAvatar(name, size){ const w = window.AW_WEAR, h = teamAvatarRaw(name, size); return w && w.name === name && size >= 24 ? awFramed(h, w.frame, size) : h; }
+function teamAvatarRaw(name, size){
   const p = people.find(x => x.name === name), u = p && p.photo ? sb.storage.from('ngd-team-photos').getPublicUrl(p.photo).data.publicUrl : null;
   return `<div class="avatar" style="width:${size}px; height:${size}px; font-size:${Math.round(size * 0.42)}px; overflow:hidden; flex:none;">${u ? `<img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover;">` : String(name || '?')[0].replace(/[<>&"']/g, '')}</div>`;
 }
@@ -4858,6 +4861,7 @@ function npForm(d){
   return h + `<div data-npmsg role="alert" style="font-size:12px; color:#B0566A; margin:8px 0; min-height:4px;"></div></div>`;
 }
 function npShow(x){
+  if (x.kind === 'best_month') return awPop(x);
   const d0 = x.data || {}, d = d0.i18n ? { ...d0, ...(d0.i18n[currentLang] || d0.i18n.id || {}) } : d0; NP_SHOWN.add(x.id);
   const needAck = d.ack && !x.read_at; document.getElementById('npPop')?.remove();
   const rows = (d.rows || []).map(r => `<div style="display:flex; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--hairline);"><div><div style="font-size:13.5px; font-weight:600;">${esc(r.label)}</div><div style="font-size:12px; color:var(--muted); line-height:1.5; margin-top:3px;">${esc(r.sub || '')}</div></div>${r.n != null ? `<div style="font-size:21px; font-weight:500; white-space:nowrap;${r.low ? ' color:#B0566A;' : ''}">${esc(String(r.n))}<span style="font-size:13px; color:var(--muted); font-weight:400;">/${esc(String(r.total))}</span></div>` : ''}</div>`).join('');
@@ -4897,7 +4901,7 @@ function npShow(x){
         const day = (x.data || {}).day, sel = document.getElementById('bkSchArtist'); showPage('calendar');
         if ([...sel.options].some(o => o.value === currentUser.id)) sel.value = currentUser.id;
         if (day) { BK_MONTH = { y:+day.slice(0, 4), m:+day.slice(5, 7) - 1 }; BK_ANCHOR = null; renderBkMonth({ auto:true }).then(() => { const r = document.querySelector(`[data-bkday="${day}"]`); if (r) { r.scrollIntoView({ behavior:'smooth', block:'center' }); r.style.background = 'var(--tint)'; r.style.borderRadius = '12px'; } }); }
-      } else if (k === 'photo') { showPage('team'); const pb = document.createElement('button'); pb.dataset.teamphoto = currentUser.id; pb.style.display = 'none'; document.body.appendChild(pb); pb.click(); pb.remove(); } else if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
+      } else if (k === 'photo') { showPage('team'); const pb = document.createElement('button'); pb.dataset.teamphoto = currentUser.id; pb.style.display = 'none'; document.body.appendChild(pb); pb.click(); pb.remove(); } else if (k === 'reminders' || k === 'checkin') { showPage('home'); setTimeout(() => document.getElementById(k === 'checkin' ? 'ciCard' : 'rmCard')?.scrollIntoView({ behavior:'smooth', block:'center' }), 100); } else { if (k === 'review' && (x.data || {}).month) document.getElementById('revMonth').value = x.data.month.slice(0, 7); const nb = document.querySelector(`.navbtn[data-key="${k}"]`); if (nb) nb.click(); } }
     if (!x.read_at && !(d.form && !d.answer)) { x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); }
   });
 }
@@ -4999,7 +5003,7 @@ function renderTeam(){
   const el = document.getElementById('teamList'); if (!el) return;
   el.innerHTML = people.map(p => { const can = isOwnerOrAdmin || p.id === currentUser.id;
     const ph = p.photo ? sb.storage.from('ngd-team-photos').getPublicUrl(p.photo).data.publicUrl : null;
-    return `<div class="card"><div class="row"><div class="avatar" style="overflow:hidden;">${ph ? `<img src="${ph}" style="width:100%; height:100%; object-fit:cover;">` : esc((p.name||'?')[0])}</div>
+    return `<div class="card"><div class="row">${teamAvatar(p.name, 44)}
       <div style="flex:1"><div style="font-weight:600; font-size:14px;">${esc(p.name)}</div>
       <div style="font-size:11.5px; color:var(--muted);">${esc(p.title || ROLE_LABEL[p.role] || p.role)}</div></div>
       ${can ? `<button class="btn-ghost tap" data-teamedit="${p.id}" style="font-size:10.5px; padding:5px 10px;">Edit</button>` : ''}</div>
@@ -5374,6 +5378,7 @@ const revT = (id, en) => currentLang === 'id' ? id : en;
 function revMonthVal(){ const el = document.getElementById('revMonth'); if (!el.value){ const n = new Date(); el.value = n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0'); } return el.value + '-01'; }
 async function loadReview(){
   const list = document.getElementById('revList'); if (!list) return;
+  awLoadScore();
   document.getElementById('revEyebrow').textContent = revT('Evaluasi bulanan', 'Monthly review');
   document.getElementById('revTitle').textContent = revT('Evaluasi tim', 'Team review');
   document.getElementById('revRule').textContent = revT('📤 Posting tepat waktu = harga dan foto selesai paling lambat 15 menit sebelum klien berikutnya, atau jam 20.00 untuk klien terakhir.', '📤 Posting on time = price and photos done by 15 min before the next client, or 20.00 for the last client.');
@@ -6077,6 +6082,134 @@ document.addEventListener('click', async e => { const d = e.target.closest('[dat
   if (!confirm('Delete this announcement?')) return; const { error } = await sb.from('ngd_team_announcements').delete().eq('id', d.dataset.anndel); if (error) return alert(error.message); loadAnnouncements(); });
 document.getElementById('langToggle').addEventListener('click', () => { renderHome(); loadAnnouncements(); });
 loadAnnouncements();
+// ---------- BEST OF THE MONTH (RPCs ngd_awards_public, ngd_team_score, ngd_award_save; art in vendor/frames.js) ----------
+let AWARDS = [], AWS = null;
+const AW_FR = { stars:['Bintang','Stars'], hearts:['Hati','Hearts'], flowers:['Bunga','Flowers'], bow:['Pita','Bow'], tiara:['Tiara silver','Silver tiara'], pearls:['Mutiara','Pearls'], butter:['Kupu-kupu','Butterflies'], cat:['Kuping kucing','Cat ears'], gold:['Ring gold','Gold ring'], cherry:['Kue ceri','Cherry cake'], laurel:['Daun emas','Gold leaf'], crown:['Mahkota','Crown'] };
+const AW_PART = { checkin:['Check-in tepat waktu','Check-in on time'], log:['Log dan foto tepat waktu','Logs and photos on time'], closing:['Closing','Closing'], h1:['Reminder H-1 tepat waktu','Day-before reminder on time'], open:['Buka dashboard tepat waktu','Dashboard opened on time'], limit:['Reminder batas telat tepat waktu','Late-limit reminder on time'] };
+const AW_STEP = { checkin: k => revT(`Check-in tepat waktu ${k} kali lagi`, `Check in on time ${k} more time${k > 1 ? 's' : ''}`), log: k => revT(`Kirim ${k} log dan foto tepat waktu`, `Send ${k} log${k > 1 ? 's' : ''} and photos on time`), closing: k => revT(`Isi closing ${k} kali lagi`, `Do the closing ${k} more time${k > 1 ? 's' : ''}`), h1: k => revT(`Tandai ${k} reminder H-1 tepat waktu`, `Mark ${k} day-before reminder${k > 1 ? 's' : ''} on time`), open: k => revT(`Buka dashboard tepat waktu ${k} kali lagi`, `Open the dashboard on time ${k} more time${k > 1 ? 's' : ''}`), limit: k => revT(`Tandai ${k} reminder batas telat tepat waktu`, `Mark ${k} late-limit reminder${k > 1 ? 's' : ''} on time`) };
+const SERIF = "font-family:'Abhaya Libre',Montserrat,serif;";
+const awMonth = m => new Date(m.slice(0, 7) + '-01T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { month:'long' });
+const awMonthEn = m => new Date(m.slice(0, 7) + '-01T00:00:00').toLocaleDateString('en-GB', { month:'long' });
+const awKey = (add = 0) => { const n = new Date(), d = new Date(n.getFullYear(), n.getMonth() + add, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const awP = id => people.find(p => p.id === id) || { name:'?', role:'' };
+// last month's winner wears the frame all this month
+const awNow = () => AWARDS.find(a => a.winner && a.month.slice(0, 7) === awKey(-1));
+const awArt = k => (window.NG_FRAMES || {})[k] || '';
+function awFramed(html, k, size, room){
+  const art = awArt(k); if (!art) return html; const q = size / 156, up = { crown:.36, cherry:.43, tiara:.32, cat:.3, bow:.2, hearts:.2, stars:.18, butter:.16, gold:.09, laurel:.08 }[k] || .04, dn = { flowers:.18, pearls:.08, gold:.09, laurel:.1, butter:.02 }[k] || 0;
+  return `<div style="position:relative; width:${size}px; height:${size}px; flex:none;${room === false ? '' : ` margin:${Math.round(up * size)}px ${Math.round(size * .06)}px ${Math.round(dn * size)}px;`}">${html}<svg viewBox="0 0 240 260" aria-hidden="true" style="position:absolute; left:${-42 * q}px; top:${-52 * q}px; width:${240 * q}px; height:${260 * q}px; overflow:visible; pointer-events:none;">${art}</svg></div>`;
+}
+const awPhoto = (id, size, k) => { const h = teamAvatarRaw(awP(id).name, size); return k ? awFramed(h, k, size) : h; };
+const awHl = h => h && h.total ? `${h.n} ${revT('dari', 'of')} ${h.total}` : '';
+async function loadAwards(){
+  const { data, error } = await sb.rpc('ngd_awards_public'); if (error) return;
+  AWARDS = data || []; const now = awNow(); window.AW_WEAR = now ? { name: awP(now.winner).name, frame: now.frame } : null; awHome(); if (typeof renderTeam === 'function') renderTeam(); if (window.evalGroup && REV) evalGroup();
+}
+function awHome(){
+  let el = document.getElementById('bestCard');
+  if (!el){ const first = document.querySelector('#page-home .card'); if (!first) return; first.insertAdjacentHTML('afterend', '<div class="card" id="bestCard" style="display:none; text-align:center;"></div>'); el = document.getElementById('bestCard'); }
+  const a = awNow(); el.style.display = a ? '' : 'none'; if (!a) return; const p = awP(a.winner);
+  el.innerHTML = `<div style="${SERIF} font-weight:500; font-size:27px; line-height:1.1;">Best of ${esc(awMonthEn(a.month))}</div>
+    <div style="display:flex; justify-content:center; padding-top:10px;">${awPhoto(a.winner, 116, a.frame)}</div>
+    <div style="${SERIF} font-weight:600; font-size:24px; margin-top:10px;">${esc(p.name)}</div>
+    ${a.highlight ? `<div style="background:#FFF7EF; border-radius:14px; padding:11px 14px; margin-top:10px;"><div style="font-size:19px; font-weight:600;">${awHl(a.highlight)}</div><div style="font-size:12px; color:var(--muted); margin-top:1px;">${esc(revT(...(AW_PART[a.highlight.key] || ['',''])))}</div></div>` : ''}
+    ${a.improved ? `<div class="row" style="gap:12px; margin-top:14px; text-align:left; border-top:1px solid var(--hairline); padding-top:12px;">${awPhoto(a.improved, 40)}<div><div style="font-size:11px; color:var(--muted);">Most improved</div><div style="font-size:15px; font-weight:600;">${esc(awP(a.improved).name)}</div></div></div>` : ''}
+    <button class="btn-ghost tap" data-awcol style="width:100%; margin-top:14px; padding:11px;">${revT('Lihat koleksi', 'See collection')}</button>`;
+}
+// yearly collection, like the loyalty card: 12 months, 3 wins = Rp 100.000 (wins carry over to the next year)
+const awMini = (k, d) => `<svg viewBox="0 0 240 260" aria-hidden="true" style="width:${d}px; height:${Math.round(d * 260 / 240)}px; overflow:visible; flex:none;"><circle cx="120" cy="130" r="78" fill="#F6ECE2"></circle>${awArt(k)}</svg>`;
+function awCollection(id, year){
+  const team = people.filter(p => ['Senior artist','Junior artist','Admin'].includes(p.role));
+  id = id || (team.some(p => p.id === currentUser.id) ? currentUser.id : (awNow() || {}).winner || (team[0] || {}).id); year = year || +(AWARDS[0] ? AWARDS[0].month : awKey()).slice(0, 4);
+  const y = n => AWARDS.filter(a => a.winner === n && +a.month.slice(0, 4) === year).sort((p, q) => p.month < q.month ? -1 : 1), all = AWARDS.filter(a => a.winner === id).length, prog = all && all % 3 === 0 ? 3 : all % 3;
+  const years = [...new Set(AWARDS.map(a => +a.month.slice(0, 4)).concat(new Date().getFullYear()))].sort();
+  let ov = document.querySelector('.awOv'); if (!ov){ ov = document.createElement('div'); ov.className = 'awOv'; ov.style.cssText = 'position:fixed; inset:0; z-index:9500; background:var(--bg); overflow-y:auto; -webkit-overflow-scrolling:touch;'; document.body.appendChild(ov); document.body.style.overflow = 'hidden'; }
+  ov.innerHTML = `<div style="max-width:560px; margin:0 auto; padding:calc(env(safe-area-inset-top, 0px) + 12px) 14px 60px;"><div class="row" style="justify-content:space-between; margin-bottom:12px;"><button class="tap" data-awx aria-label="${revT('Tutup', 'Close')}" style="width:40px; height:40px; border-radius:50%; border:1px solid var(--hairline); background:#fff; color:#111; font-size:16px;">✕</button>
+      <div class="row" style="gap:6px;">${years.map(q => `<button class="pill tap${q === year ? ' active' : ''}" data-awyear="${q}">${q}</button>`).join('')}</div></div>
+    <div class="card"><div class="row" style="justify-content:space-between; align-items:flex-end;"><div><div style="font-size:11.5px; color:var(--muted);">Best of the month ${year}</div><div style="${SERIF} font-weight:500; font-size:28px; line-height:1.1;">${esc(revT('Koleksi ' + awP(id).name, awP(id).name + "'s collection"))}</div></div><div style="${SERIF} font-weight:600; font-size:34px; line-height:1;">${y(id).length}</div></div>
+      <div style="display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px 4px; margin-top:14px;">${Array.from({ length:12 }, (_, i) => { const m = `${year}-${String(i + 1).padStart(2, '0')}`, a = y(id).find(q => q.month.startsWith(m)), l = new Date(m + '-01T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { month:'short' });
+        return `<div style="display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:6px; height:102px;">${a ? awFramed(teamAvatarRaw(awP(id).name, 48), a.frame, 48, false) + '<div style="height:3px;"></div>' : '<div style="width:48px; height:48px; border-radius:50%; border:1.5px dashed #C9BDB0; box-sizing:border-box; margin-bottom:9px;"></div>'}<div style="font-size:11.5px; ${a ? 'font-weight:600;' : 'color:var(--muted);'}">${l}</div></div>`; }).join('')}</div>
+      <div class="row" style="justify-content:space-between; background:#FFF7EF; border-radius:14px; padding:12px 14px; margin-top:16px;"><div><div style="font-size:13px; font-weight:600;">${prog === 3 ? revT('Hadiah tercapai', 'Reward reached') : revT(`${3 - prog} kemenangan lagi`, `${3 - prog} more win${3 - prog > 1 ? 's' : ''} to go`)}</div><div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${revT('3 kali menang = Rp 100.000', '3 wins = Rp 100.000')}</div></div><b style="font-size:15px;">${prog}/3</b></div></div>
+    <div class="card"><div style="font-size:13.5px; font-weight:600; margin-bottom:8px;">${revT('Tim tahun ini', 'The team this year')}</div>${team.map(p => `<button class="tap" data-awwho="${p.id}" style="display:flex; width:100%; align-items:center; gap:10px; border:0; border-top:1px solid var(--hairline); background:none; padding:12px 0; font:inherit; color:#111; text-align:left;"><span style="flex:1; font-size:14px; font-weight:600;">${esc(p.name)}</span>${y(p.id).map(a => awMini(a.frame, 34)).join('')}<span style="${SERIF} font-weight:600; font-size:22px; width:24px; text-align:right;">${y(p.id).length}</span></button>`).join('')}</div></div>`;
+  ov.dataset.id = id; ov.dataset.year = year;
+}
+// announcement pop-up (notification kind best_month)
+async function awPop(x){
+  NP_SHOWN.add(x.id); if (!AWARDS.length) await loadAwards(); const a = AWARDS.find(q => q.month === (x.data || {}).month); if (!a || !a.winner || document.getElementById('npPop')) return;
+  const p = awP(a.winner), me = a.winner === currentUser.id, wins = AWARDS.filter(q => q.winner === a.winner && q.month <= a.month).length, rw = wins % 3 === 0;
+  const ov = document.createElement('div'); ov.id = 'npPop'; ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.46); z-index:9600; display:flex; align-items:center; justify-content:center; padding:18px;';
+  ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:#fff; color:#111; width:100%; max-width:370px; max-height:90vh; overflow:auto; border-radius:26px; padding:26px 22px 14px; text-align:center;"><div style="font-size:12.5px; color:var(--muted);">Best of ${esc(awMonthEn(a.month))}</div>
+    <div style="display:flex; justify-content:center; padding-top:12px;">${awPhoto(a.winner, 150, a.frame)}</div>
+    <div style="${SERIF} font-weight:500; font-size:32px; line-height:1.08; margin-top:18px;">${esc(p.name)}, ${me ? revT('ini hasil kerjamu.', 'you earned it.') : revT('selamat!', 'congratulations!')}</div>
+    ${a.highlight ? `<div style="font-size:13.5px; line-height:1.55; margin-top:8px;">${awHl(a.highlight)} · ${esc(revT(...(AW_PART[a.highlight.key] || ['','']))).toLowerCase()}</div>` : ''}
+    ${me && rw ? `<div style="font-size:14px; font-weight:600; margin-top:10px;">${revT('3 kali menang = Rp 100.000 untukmu', '3 wins = Rp 100.000 for you')}</div>` : ''}
+    ${a.note ? `<div style="background:#FFF7EF; border-radius:16px; padding:13px 15px; margin-top:16px; text-align:left;"><div style="font-size:12px; font-weight:600;">${revT('Dari Gisel', 'From Gisel')}</div><div style="font-size:13px; line-height:1.5; margin-top:3px; white-space:pre-line;">${esc(a.note)}</div></div>` : ''}
+    ${a.improved ? `<div style="font-size:13px; margin-top:14px;">Most improved: <b>${esc(awP(a.improved).name)}</b></div>` : ''}
+    <button class="btn-primary tap" data-awok style="width:100%; padding:14px; border-radius:14px; margin-top:16px;">${me ? revT('Lihat koleksiku', 'See my collection') : revT('Kasih selamat', 'Say congrats')}</button>
+    <button class="tap" data-awno style="border:0; background:none; padding:13px; font:500 13px Montserrat,sans-serif; color:#111;">${revT('Tutup', 'Close')}</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick = async e => { const ok = e.target.closest('[data-awok]'); if (!ok && !e.target.closest('[data-awno]')) return; ov.remove();
+    if (ok && me) awCollection(currentUser.id); else if (ok) sb.rpc('ngd_award_congrats', { p_month: a.month }).then(() => {});
+    if (!x.read_at){ x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); } };
+}
+// Evaluasi: my score (private), or everyone's for the owner
+const awPct = p => p.total ? Math.min(p.n / p.total, 1) : null;
+function awTotal(parts){ const u = parts.filter(p => p.total), w = u.reduce((t, p) => t + p.w, 0); return w ? u.reduce((t, p) => t + p.w * awPct(p), 0) / w * 100 : null; }
+// smallest useful next step: the part that moves the score fastest, enough times to reach the goal (at most 5)
+function awNext(s){
+  const base = awTotal(s.parts); if (base == null) return null; const want = base < s.goal ? s.goal - .5 : Math.min(base + 3, 100); let best = null;
+  s.parts.forEach((p, i) => { if (p.total && p.n >= p.total) return; for (let k = 1; k <= 5; k++){ const t = awTotal(s.parts.map((q, j) => j === i ? { ...q, n:q.n + k, total:q.total + k } : q)), g = Math.round(t) - s.score; if (t >= want || k === 5){ if (!best || (t >= want) > best.hit || ((t >= want) === best.hit && (best.hit ? k < best.k : g > best.g))) best = { key:p.key, k, g, hit: t >= want }; break; } } });
+  return best && best.g > 0 ? best : null;
+}
+async function awLoadScore(){
+  const list = document.getElementById('revList'); if (!list) return; let el = document.getElementById('awScore');
+  if (!el){ document.getElementById('page-review').insertAdjacentHTML('afterbegin', '<div id="awScore"></div>'); el = document.getElementById('awScore'); }
+  const { data, error } = await sb.rpc('ngd_team_score', { p_month: revMonthVal() }); if (error){ el.innerHTML = ''; return; } AWS = data; awDrawScore();
+}
+function awDrawScore(){
+  const el = document.getElementById('awScore'); if (!el || !AWS) return; const mn = awMonth(AWS.month), over = AWS.month.slice(0, 7) < awKey();
+  const bars = ps => ps.filter(p => p.total).sort((a, b) => awPct(b) - awPct(a)).map(p => `<div style="margin-top:13px;"><div class="row" style="justify-content:space-between; font-size:13px;"><span>${esc(revT(...AW_PART[p.key]))}</span><b style="font-weight:600; white-space:nowrap;">${p.n} ${revT('dari', 'of')} ${p.total}</b></div><div style="height:7px; border-radius:7px; background:#F6ECE2; margin-top:6px;"><div style="width:${Math.round(awPct(p) * 100)}%; height:7px; border-radius:7px; background:#111;"></div></div></div>`).join('');
+  if (!isOwner){
+    const s = AWS.me; if (!s){ el.innerHTML = ''; return; }
+    if (s.score == null){ el.innerHTML = `<div class="card" style="text-align:center;"><div style="${SERIF} font-weight:500; font-size:25px;">${revT(`Skor ${mn}`, `Your ${mn}`)}</div><div style="font-size:12.5px; color:var(--muted); margin-top:6px;">${over ? revT('Tidak ada hari kerja yang dihitung.', 'No working days counted.') : revT('Muncul sehari setelah hari kerja pertamamu.', 'Shows the day after your first working day.')}</div></div>`; return; }
+    const C = 2 * Math.PI * 70, left = s.min_days - s.days, nx = over ? null : awNext(s), up = AWS.prev && AWS.prev.score != null && AWS.prev.days >= 4 ? s.score - AWS.prev.score : null, ang = (s.goal / 100 * 360 - 90) * Math.PI / 180;
+    const line = left > 0 ? (over ? revT('Bulan ini belum cukup hari. Ikut lagi bulan depan.', 'Not enough days this month. Back in the race next month.') : revT(`${left} hari kerja lagi untuk ikut lomba`, `${left} more working day${left > 1 ? 's' : ''} to join the race`)) : s.score >= s.goal ? (over ? revT('Kamu masuk lomba mahkota', 'You made the crown race') : revT('Kamu ada di lomba mahkota', "You're in the crown race")) : revT(`${s.goal - s.score} poin lagi ke lomba mahkota`, `${s.goal - s.score} point${s.goal - s.score > 1 ? 's' : ''} to the crown race`);
+    el.innerHTML = `<div class="card" style="text-align:center;"><div style="font-size:11.5px; color:var(--muted);">${revT('Cuma kamu dan Gisel yang lihat', 'Only you and Gisel see this')}</div><div style="${SERIF} font-weight:500; font-size:27px; line-height:1.15; margin-top:3px;">${revT(`Skor ${mn} kamu`, `Your ${mn}`)}</div>
+      <div style="position:relative; width:160px; height:160px; margin:14px auto 0;"><svg viewBox="0 0 168 168" role="img" aria-label="${s.score}, goal ${s.goal}" style="width:160px; height:160px;"><circle cx="84" cy="84" r="70" fill="none" stroke="#F6ECE2" stroke-width="12"></circle>${s.score ? `<circle cx="84" cy="84" r="70" fill="none" stroke="#C96A7E" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C * s.score / 100} ${C}" transform="rotate(-90 84 84)"></circle>` : ''}<circle cx="${84 + 70 * Math.cos(ang)}" cy="${84 + 70 * Math.sin(ang)}" r="5" fill="#fff" stroke="#111" stroke-width="2.5"></circle></svg><div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;"><div style="${SERIF} font-weight:600; font-size:50px; line-height:.9;">${s.score}</div><div style="font-size:11.5px; color:var(--muted); margin-top:5px;">${revT('Target', 'Goal')} ${s.goal}</div></div></div>
+      <div style="font-size:15px; font-weight:600; margin-top:12px;">${line}</div>${up > 0 ? `<div style="font-size:12.5px; color:var(--muted); margin-top:3px;">${revT(`Naik ${up} dari bulan lalu`, `Up ${up} from last month`)}</div>` : ''}
+      ${nx ? `<div style="background:#111; color:#FFF7EF; border-radius:18px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:16px; text-align:left;"><div><div style="font-size:11px; opacity:.8;">${revT('Langkah berikutnya', 'Your next step')}</div><div style="font-size:14.5px; font-weight:600; line-height:1.35; margin-top:3px;">${esc(AW_STEP[nx.key](nx.k))}</div></div><div style="${SERIF} font-weight:600; font-size:30px;">+${nx.g}</div></div>` : ''}
+      <div style="text-align:left;">${bars(s.parts)}</div><button class="btn-ghost tap" data-awcol="${currentUser.id}" style="width:100%; margin-top:16px; padding:11px;">${revT('Lihat koleksi', 'See collection')}</button></div>`;
+    return;
+  }
+  const next = new Date(+AWS.month.slice(0, 4), +AWS.month.slice(5, 7), 1).toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { day:'numeric', month:'long' }), w = AWS.winner && awP(AWS.winner);
+  if (!(AWS.scores || []).length && !AWS.rewards.length){ el.innerHTML = ''; return; }
+  el.innerHTML = `${AWS.rewards.map(r => `<div class="card row" style="justify-content:space-between; gap:12px;"><div><div style="font-size:14px; font-weight:600;">Rp 100.000 → ${esc(awP(r.winner).name)}</div><div style="font-size:11.5px; color:var(--muted);">${revT('3 kali Best of the month', '3 times Best of the month')}</div></div><button class="btn-primary tap" data-awgiven="${r.month}" style="padding:10px 14px;">${revT('Sudah diberikan', 'Given')}</button></div>`).join('')}
+    <div class="card"><div style="font-size:11.5px; color:var(--muted);">${revT('Nilai semua, cuma kamu yang lihat', "Everyone's scores, only you see this")}</div><div style="${SERIF} font-weight:500; font-size:27px; line-height:1.15; margin:3px 0 10px;">Best of ${esc(awMonthEn(AWS.month))}</div>
+      ${AWS.scores.map(s => `<div style="border-top:1px solid var(--hairline); padding:12px 0;"><div class="row" style="gap:10px;">${teamAvatarRaw(s.name, 36)}<div style="flex:1;"><div style="font-size:14px; font-weight:600;">${esc(s.name)}${AWS.winner === s.id ? ` <span style="font-size:10.5px; font-weight:500; background:#F6ECE2; border-radius:999px; padding:3px 8px;">${AWS.announced_at ? revT('Menang', 'Winner') : revT('Memimpin', 'Leading')}</span>` : ''}</div><div style="font-size:11px; color:var(--muted);">${s.days} ${revT('hari kerja', 'working days')}${s.days < s.min_days ? revT(' · belum ikut, minimal 8', ' · not in yet, needs 8') : ''}</div></div><div style="${SERIF} font-weight:600; font-size:28px;">${s.score ?? '–'}</div></div>
+        ${s.score != null ? `<div style="font-size:11.5px; color:var(--muted); line-height:1.6; margin-top:5px;">${s.parts.filter(p => p.total).map(p => `${esc(revT(...AW_PART[p.key]))} ${p.n}/${p.total}`).join(' · ')}</div>` : ''}</div>`).join('')}
+      <details style="border-top:1px solid var(--hairline); padding-top:11px; font-size:12px; line-height:1.7;"><summary style="cursor:pointer; font-weight:600;">ⓘ ${revT('Cara hitung', 'How it counts')}</summary>${revT('Nail artist: check-in 40% · log dan foto 40% · closing 20%<br>Admin (mulai Januari 2027): reminder H-1 40% · buka dashboard 30% · reminder batas telat 30%<br>Menang = minimal 70 poin dan 8 hari kerja<br>Bagian tanpa data tidak dihitung<br>Dihitung sampai kemarin', 'Nail artist: check-in 40% · logs and photos 40% · closing 20%<br>Admin (from January 2027): day-before reminder 40% · dashboard 30% · late-limit reminder 30%<br>To win = at least 70 points and 8 working days<br>A part with no data is not counted<br>Counted up to yesterday')}</details></div>
+    <div class="card"><div style="font-size:13.5px; font-weight:600;">${revT('Hiasan foto pemenang', 'Frame for the winner')}</div><div style="display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-top:12px;">${['stars','hearts','flowers','bow','tiara','pearls','butter','cat','gold','cherry','laurel','crown'].map(k => `<button class="tap" data-awframe="${k}" aria-pressed="${k === AWS.frame}" style="min-height:92px; background:#fff; border:${k === AWS.frame ? '2px solid #111' : '1px solid var(--hairline)'}; border-radius:14px; padding:10px 2px 7px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:6px; font:500 10.5px Montserrat,sans-serif; color:#111;">${awMini(k, 50)}${esc(revT(...AW_FR[k]))}</button>`).join('')}</div>
+      <textarea id="awNote" maxlength="300" placeholder="${revT('Pesan singkat untuk pemenang (boleh kosong)', 'Short note to the winner (optional)')}" style="min-height:64px; font-size:16px; margin-top:12px;">${esc(AWS.note || '')}</textarea>
+      ${!w && !AWS.announced_at ? `<div style="font-size:12px; color:var(--muted); margin-top:8px;">${over ? revT('Tidak ada pemenang bulan ini.', 'No winner this month.') : revT('Belum ada yang mencapai 70 poin dan 8 hari kerja.', 'Nobody has 70 points and 8 working days yet.')}</div>` : ''}
+      ${AWS.announced_at ? `<button class="btn-primary tap" data-awsave="0" style="width:100%; margin-top:10px; padding:13px;">${revT('Simpan', 'Save')}</button>`
+        : AWS.scheduled && !over ? `<div style="font-size:12.5px; font-weight:600; text-align:center; margin-top:12px;">✓ ${revT(`Diumumkan otomatis ${next}, 09.00`, `Goes out by itself on ${next}, 09.00`)}</div><div class="row" style="gap:8px; margin-top:10px;"><button class="btn-ghost tap" data-awsave="0" style="flex:1; padding:11px;">${revT('Batalkan jadwal', 'Cancel')}</button><button class="btn-primary tap" data-awsave="1" style="flex:1; padding:11px;">${revT('Simpan perubahan', 'Save changes')}</button></div>`
+        : !over || w ? `<button class="btn-primary tap" data-awsave="1" style="width:100%; margin-top:10px; padding:13px;">${over ? revT('Umumkan sekarang', 'Announce now') : revT(`Umumkan ${next}`, `Announce on ${next}`)}</button>` : ''}</div>`;
+}
+document.addEventListener('click', async e => {
+  const c = e.target.closest('[data-awcol]'); if (c) return awCollection(c.dataset.awcol || null);
+  const ov = document.querySelector('.awOv');
+  if (e.target.closest('[data-awx]')){ if (ov) ov.remove(); document.body.style.overflow = ''; return; }
+  const wh = e.target.closest('[data-awwho]'); if (wh && ov){ awCollection(wh.dataset.awwho, +ov.dataset.year); ov.scrollTop = 0; return; }
+  const yr = e.target.closest('[data-awyear]'); if (yr && ov) return awCollection(ov.dataset.id, +yr.dataset.awyear);
+  const fr = e.target.closest('[data-awframe]'); if (fr && AWS){ AWS.note = document.getElementById('awNote').value; AWS.frame = fr.dataset.awframe; return awDrawScore(); }
+  const sv = e.target.closest('[data-awsave]'); if (sv && AWS){ const go = sv.dataset.awsave === '1', now = go && AWS.over && !AWS.announced_at;
+    if (now && !confirm(revT(`Umumkan ${awP(AWS.winner).name} sebagai Best of ${awMonthEn(AWS.month)} ke semua tim?`, `Announce ${awP(AWS.winner).name} as Best of ${awMonthEn(AWS.month)} to the whole team?`))) return;
+    sv.disabled = true; const { error } = await sb.rpc('ngd_award_save', { p_month: AWS.month, p_frame: AWS.frame, p_note: document.getElementById('awNote').value, p_announce: go }); if (error){ sv.disabled = false; return alert(error.message); }
+    await awLoadScore(); loadAwards(); if (now) loadNotifs(); return; }
+  const gv = e.target.closest('[data-awgiven]'); if (gv){ gv.disabled = true; const { error } = await sb.rpc('ngd_award_reward_given', { p_month: gv.dataset.awgiven }); if (error){ gv.disabled = false; return alert(error.message); } awLoadScore(); }
+});
+loadAwards();
+
 loadBookCfg(); loadAppts().then(renderHome); renderHome(); renderBkDay(); loadNotifs();
 setInterval(() => { loadNotifs(); loadAppts(); reloadCal(); if (!BK_EDIT) renderBkMonth({ auto:true }); }, 60000);
 document.addEventListener('click', async e => { const bf = e.target.closest('[data-bookfor]'); if (!bf) return;
