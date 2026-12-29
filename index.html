@@ -89,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261225002002';
+(function(){ var B='20261229133000';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -214,6 +214,7 @@ const TABS = [
   {key:'team', label:'Team', icon:'👥'},
   {key:'website', label:'Website', icon:'🌐', roles:['Owner','Admin']},
   {key:'messages', label:'Messages', icon:'💌', roles:['Owner']},
+  {key:'refer', label:'Referral', icon:'🤍', roles:['Owner']},
   {key:'feedback', label:'Feedback', icon:'📮', roles:['Owner']},
   {key:'activity', label:'Activity', icon:'🕘', roles:['Owner','Admin','Senior artist','Junior artist']},
   {key:'clientact', label:'Client activity', icon:'📲', roles:['Owner']},
@@ -2688,7 +2689,7 @@ function openTreatmentForm(clientId, editT){
       ST.coupons = (data || []).filter(k => k.kind !== 'vip_friend' && (!k.expires_on || k.expires_on >= todayISO()));
       drawCouponList();
       // first-web-bookings 10% (studio pays): use it automatically
-      const wp = ST.coupons.find(k => k.kind === 'web_promo'), inp = $('tfCoupon');
+      const wp = ST.coupons.find(k => k.kind === 'web_promo') || ST.coupons.find(k => k.kind === 'referral'), inp = $('tfCoupon');
       if (wp && !inp.value.trim() && ST.autoWeb !== cid) { ST.autoWeb = cid; inp.value = wp.code; inp.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => { drawCouponList(); drawTicker(); }, 800); }
     };
     const drawCouponList = () => {
@@ -3102,7 +3103,9 @@ if (isOwner){
 if (isOwner){
   const revT0 = (id, en) => currentLang === 'id' ? id : en;
   pages.insertAdjacentHTML('beforeend', `
-  <div class="pagesec section-hidden" id="page-feedback">
+  <div class="pagesec section-hidden" id="page-refer"><div id="rfBox"></div></div>
+
+<div class="pagesec section-hidden" id="page-feedback">
     <div class="card"><div class="eyebrow">Only you can read this</div><div class="title">Client feedback</div>
       <div class="row" style="gap:6px; margin-top:12px;"><button class="pill tap active" data-fbt="visit" style="flex:1; padding:10px 6px;">${revT0('Setelah treatment', 'After treatment')}</button><button class="pill tap" data-fbt="general" style="flex:1; padding:10px 6px;">${revT0('Masukan umum', 'General')}</button></div></div>
     <div id="rtList"></div><div id="fbList" style="display:none;"></div>
@@ -4838,6 +4841,32 @@ function openResched(a){ const paid = a.slot ? true : dpDone(a);
     go(false);
   });
 }
+
+
+// ---- Referral codes (owner): this month's cost, who brings friends, set a level
+let RFD = null; const RFO = new Set();
+async function rfLoad(){
+  const el = document.getElementById('rfBox'); if (!el) return; if (!RFD) el.innerHTML = '<div class="card" style="font-size:12px; color:var(--muted);">…</div>';
+  const r = await sb.rpc('ngd_ref_admin'); if (r.error){ el.innerHTML = `<div class="card" style="font-size:12px; color:#B0566A;">${esc(r.error.message)}</div>`; return; }
+  RFD = r.data; rfDraw();
+}
+function rfDraw(){
+  const el = document.getElementById('rfBox'), m = RFD.month, T = n => n === 3 ? 'Platinum' : 'Tier ' + n, ln = (a, b, x) => `<div class="row" style="justify-content:space-between; padding:9px 0; border-top:1px solid var(--hairline); font-size:13px;${x || ''}"><span>${a}</span><span>${b}</span></div>`;
+  const has = new Set(RFD.members.map(x => x.id)), q = (document.getElementById('rfQ') || {}).value || '';
+  el.innerHTML = `<div class="card"><div class="eyebrow">Referral</div><div class="title" style="margin-bottom:10px;">${trL('Bulan ini', 'This month')}</div>${ln(trL('Teman yang sudah treatment', 'Friends treated'), m.n)}${ln(trL('Diskon teman', 'Friend discounts'), 'Rp ' + rupiah(m.disc))}${ln(trL('Poin pengajak', 'Points given'), m.points + ' = Rp ' + rupiah(m.points * 1000))}${ln(trL('Ditanggung studio', 'Studio pays'), 'Rp ' + rupiah(m.disc + m.points * 1000), ' font-weight:600;')}</div>
+   <div class="card"><div style="font-weight:600; font-size:14px; margin-bottom:4px;">${trL('Klien', 'Clients')}</div>${RFD.members.map(x => `<div style="border-top:1px solid var(--hairline);"><button class="tap" data-rfo="${x.id}" aria-expanded="${RFO.has(x.id)}" style="display:flex; width:100%; justify-content:space-between; gap:10px; padding:12px 0; background:none; border:0; font:inherit; color:inherit; text-align:left; cursor:pointer;"><span><b style="font-weight:600; font-size:13.5px;">${esc(x.name)}</b><span style="display:block; font-size:11.5px; color:var(--muted); margin-top:2px;">${x.done} ${trL('teman', x.done === 1 ? 'friend' : 'friends')} · ${x.points} ${trL('poin', 'points')}</span></span><span style="text-align:right; font-size:12.5px; font-weight:600;">${T(x.tier)}${x.vip ? ' + VIP' : ''}<span style="display:block; font-size:11.5px; font-weight:400; color:var(--muted); margin-top:2px;">${esc(x.code)} · ${x.pct}%</span></span></button>
+     ${RFO.has(x.id) ? `<div style="padding:0 0 14px;">${x.friends.map(f => `<div class="row" style="justify-content:space-between; font-size:12px; padding:4px 0;"><span>${esc(f.name)}</span><span style="color:var(--muted);">${f.pct}% · ${f.status === 'treated' ? trL('selesai', 'treated') : f.status === 'active' ? trL('sudah booking', 'booked') : trL('belum DP', 'DP not paid')}</span></div>`).join('')}<div class="row" style="gap:6px; margin-top:8px;">${[1, 2, 3].map(n => `<button class="pill tap${x.tier === n ? ' active' : ''}" data-rft="${x.id}|${n}" style="flex:1; padding:11px 4px; font-size:12px;">${T(n)}</button>`).join('')}</div><div style="font-size:11px; color:var(--muted); margin-top:7px;">${trL('Naik sendiri di 3 dan 6 teman.', 'Moves up by itself at 3 and 6 friends.')}</div></div>` : ''}</div>`).join('')}</div>
+   <div class="card"><div style="font-weight:600; font-size:14px;">${trL('Pilih klien lain', 'Choose another client')}</div><input id="rfQ" placeholder="${trL('Cari nama', 'Search a name')}" value="${esc(q)}" style="margin-top:10px;" autocomplete="off"><div id="rfR"></div></div>
+   <div class="card" style="font-size:12px; line-height:1.7; color:var(--muted);">${trL('Tier 1 = teman 5%, pengajak 5 poin<br>Tier 2 = 8%, 10 poin<br>Platinum = 10%, 15 poin<br>VIP = temannya +2%<br>10 poin = Rp 10.000. Fee nail artist = harga penuh.', 'Tier 1 = friend 5%, referrer 5 points<br>Tier 2 = 8%, 10 points<br>Platinum = 10%, 15 points<br>VIP = friend +2%<br>10 points = Rp 10.000. Nail artist fee = full price.')}</div>`;
+  const qi = document.getElementById('rfQ'), dr = () => { const v = qi.value.trim().toLowerCase(); document.getElementById('rfR').innerHTML = v.length < 2 ? '' : clients.filter(c => !has.has(c.id) && (c.name + ' ' + (c.callName || '') + ' ' + (c.instagram || '')).toLowerCase().includes(v)).slice(0, 6).map(c => `<div style="border-top:1px solid var(--hairline); padding:10px 0;"><div style="font-size:13px; font-weight:600; margin-bottom:7px;">${esc(c.name)}</div><div class="row" style="gap:6px;"><button class="pill tap" data-rft="${c.id}|2" style="flex:1; padding:11px 4px; font-size:12px;">Tier 2</button><button class="pill tap" data-rft="${c.id}|3" style="flex:1; padding:11px 4px; font-size:12px;">Platinum</button></div></div>`).join(''); }; qi.oninput = dr; dr();
+}
+document.addEventListener('click', async e => {
+  const nb = e.target.closest('.navbtn'); if (nb && nb.dataset.key === 'refer') rfLoad();
+  const o = e.target.closest('[data-rfo]'); if (o){ RFO.has(o.dataset.rfo) ? RFO.delete(o.dataset.rfo) : RFO.add(o.dataset.rfo); return rfDraw(); }
+  const t = e.target.closest('[data-rft]'); if (t){ const [cid, n] = t.dataset.rft.split('|'), cur = (RFD.members.find(x => x.id === cid) || { tier:1 }), nm = (clients.find(c => c.id === cid) || cur).name || '', lv = +n === 3 ? 'Platinum' : 'Tier ' + n; if (cur.tier === +n) return;
+    if (!confirm(+n > cur.tier ? trL(`Jadikan ${nm} ${lv}? Dia langsung dapat pop-up dan surat.`, `Make ${nm} ${lv}? She gets a pop-up and a letter right away.`) : trL(`Turunkan ${nm} ke ${lv}? Dia tidak dikabari.`, `Move ${nm} down to ${lv}? She is not told.`))) return;
+    t.disabled = true; const r = await sb.rpc('ngd_ref_set_tier', { p_client: cid, p_tier: +n }); if (r.error){ t.disabled = false; return alert(r.error.message); } await rfLoad(); const now = RFD.members.find(x => x.id === cid); if (now && now.tier > +n) alert(trL(`${nm} tetap ${now.tier === 3 ? 'Platinum' : 'Tier ' + now.tier} karena jumlah temannya.`, `${nm} stays ${now.tier === 3 ? 'Platinum' : 'Tier ' + now.tier} because of her number of friends.`)); }
+});
 
 // ---- "what's new": number badges on the menu, NEW / UPDATED tags, and app-update notes
 // Each person's "last opened" time is saved per page (ngd_seen), so tags show once and are gone on the next visit.
