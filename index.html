@@ -4156,7 +4156,7 @@ function drawBkMonthNow(){
         const t = sl.time.replace(':','.'), sep = si && arr[si-1].group !== sl.group ? '<span style="width:1px; background:var(--hairline); align-self:stretch; margin:0 2px;"></span>' : '';
         return sep + (() => {
         if (sl.booked) return `<span title="${esc(sl.booked.client||'')} ${sl.booked.start}–${sl.booked.end}" style="background:var(--text); color:var(--bg); border-radius:8px; padding:5px 7px; font-size:11.5px; text-decoration:line-through; line-height:1.1; text-align:center;">${t}<br><span style="font-size:8px; text-decoration:none; display:inline-block;">${esc((sl.booked.client||'booked').split(' ')[0])}</span></span>`;
-        return `<button class="tap" ${past ? 'disabled' : ''} data-bkslot="${sl.time}" data-date="${d.date}" data-open="${sl.open ? 1 : 0}" style="outline:${sl.pend ? '2px dashed #B0566A' : 'none'}; outline-offset:1px; border:1px solid ${sl.open ? 'var(--text)' : 'var(--hairline)'}; background:transparent; color:${sl.open ? 'var(--text)' : 'var(--muted)'}; border-radius:8px; padding:6px 8px; font-size:12px; font-weight:${sl.open ? 600 : 400}; text-decoration:${sl.open ? 'none' : 'line-through'}; cursor:pointer; line-height:1.15;">${t}${sl.default ? '' : '<sup style="font-size:7px;"> +</sup>'}${!sl.open && sl.label && !sl.pend ? '<br>' + (/^Same session as /.test(sl.label) ? `<div style="font-size:8.5px; font-weight:400; color:var(--muted); text-decoration:none; display:inline-block; white-space:nowrap;">↳ ${esc(sl.label.replace(/^Same session as /, ''))} session</div>` : `<div style="font-size:8.5px; font-weight:500; color:var(--text); text-decoration:none; display:inline-block; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(sl.label)}</div>`) : ''}</button>`; })(); }).join('')}</div>
+        return `<button class="tap" ${past ? 'disabled' : ''} data-bkslot="${sl.time}" data-date="${d.date}" data-open="${sl.open ? 1 : 0}" style="outline:${sl.pend ? '2px dashed #B0566A' : 'none'}; outline-offset:1px; border:1px solid ${sl.open ? 'var(--text)' : 'var(--hairline)'}; background:transparent; color:${sl.open ? 'var(--text)' : 'var(--muted)'}; border-radius:8px; padding:6px 8px; font-size:12px; font-weight:${sl.open ? 600 : 400}; text-decoration:${sl.open ? 'none' : 'line-through'}; cursor:pointer; line-height:1.15;">${t}${sl.default ? '' : '<sup style="font-size:7px;"> +</sup>'}${!sl.open && sl.label && !sl.pend ? '<br>' + (/^Same session as /.test(sl.label) ? `<div style="font-size:8.5px; font-weight:400; color:var(--muted); text-decoration:none; display:inline-block; white-space:nowrap;">↳ ${esc(sl.label.replace(/^Same session as /, ''))} session</div>` : `<div style="font-size:8.5px; font-weight:500; color:var(--text); text-decoration:none; display:inline-block; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;${isWaitDp(sl.label) ? ' background:#B0566A; color:#fff; border-radius:6px; padding:2px 5px;' : ''}">${esc(sl.label)}</div>`) : ''}</button>`; })(); }).join('')}</div>
       ${past ? '' : `<span style="display:flex; flex-direction:column; align-items:center; gap:2px; flex:none;"><span class="tap" data-bkadd="${d.date}" title="Open another time" style="cursor:pointer; color:var(--muted); font-size:15px; line-height:1; padding:0 4px;">＋</span><span class="tap" data-bkcloseday="${d.date}" title="Close the whole day" style="cursor:pointer; color:var(--muted); font-size:14px; line-height:1; padding:0 4px;">⊘</span><span class="tap" data-bksess="${d.date}" title="Sessions for this day (e.g. 08/12)" style="cursor:pointer; color:${d.custom ? '#B0566A' : 'var(--muted)'}; font-size:13px; line-height:1; padding:0 4px;">⧉</span></span>`}${(d.slots||[]).filter(x => x.training).map(x => `<div style="flex-basis:100%; font-size:11px; line-height:1.5; padding-left:42px;">📚 <b style="font-weight:600;">${x.time.replace(':','.')}</b> training ${trL('sama', 'with')} ${esc(x.training.host_id === document.getElementById('bkSchArtist').value ? x.training.with : x.training.host)}${x.training.note ? `<span style="color:var(--muted);"> · ${esc(x.training.note)}</span>` : ''}</div>`).join('')}${(d.cancelled||[]).length ? `<div style="flex-basis:100%; font-size:10px; color:#B0566A; padding-left:42px;">${d.cancelled.map(x => `↩ ${esc(x.client||'')} ${x.time} — ${x.kind === 'reschedule' ? 'cancelled to reschedule' : 'cancelled'} by ${x.by === 'team' ? esc(x.by_name || 'team') : 'client'} · ${new Date(x.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`).join('<br>')}</div>` : ''}</div>`; }).join('') + '</div>'
     : '<div style="font-size:11.5px; color:var(--muted);">No booking days this month.</div>';
 }
@@ -4292,6 +4292,9 @@ async function bkBulk(from, to, open){
   if (!data) alert(open ? 'Nothing to reopen.' : 'Nothing to close — no open times.');
   renderBkMonth();
 }
+// a time crossed out for a client whose DP has not arrived yet: kept as a tag at the start of the slot note
+const WAIT_DP = '⏳ Nunggu DP', GOT_DP = 'DP ✓';
+const isWaitDp = l => String(l || '').startsWith(WAIT_DP), dpBare = l => String(l || '').replace(/^(⏳ Nunggu DP|DP ✓)( · )?/, '');
 const BLOCK_REASONS = ['💅 Press-on nails', '📚 Team training', '🌿 Personal / day off'];
 const TRAIN_REASON = '📚 Team training';
 // "training with who?" — linked training: closes the other person's time too and notifies them (RPC ngd_training_save)
@@ -4347,7 +4350,7 @@ function bkFit(date, time, dur){
   (d.slots || []).forEach(x => { const m = bkMin(x.time); if (x.time === time) return;
     if (x.booked){ const k = x.booked.start + x.booked.client; if (!seen.has(k) && x.booked.start !== time){ seen.add(k); clash(bkMin(x.booked.start), bkMin(x.booked.end), x.booked.client); } return; }
     if (!x.open){ if (/^Same session as /.test(x.label || '')) return;
-      if (x.client_id || /@/.test(x.label || '')) return clash(m, m + 120, String(x.label || trL('klien', 'a client')).split('@')[0].trim());
+      if (x.client_id || /@/.test(x.label || '')) return clash(m, m + 120, String(dpBare(x.label) || trL('klien', 'a client')).split('@')[0].trim());
       if (m > me && end + buf > (x.until ? bkMin(x.until) : m)){ if (!hit || m < hit.at) hit = { at: m, name: x.training ? 'Training' : (x.label || trL('jam ditutup', 'closed time')) }; } return; }
     if (m > me && m < end + buf && !(mine.group >= 0 && x.group === mine.group)) takes.push(x.time); });
   return { ok: !hit && end <= shut, hit, end, late: end > shut, takes };
@@ -4384,6 +4387,7 @@ function bkToggle(date, time, open, pre){
     ${trCard}
     ${open && !trOnly && !/^Same session as /.test(curNote) ? `<button class="btn-primary tap" id="bkToBooking" style="width:100%; margin-top:12px;">📋 Add booking details</button>
       <div style="font-size:10.5px; color:var(--muted); margin-top:4px; text-align:center;">Services, duration &amp; DP for ${curSlot.client_id ? esc((clients.find(c => c.id === curSlot.client_id) || {}).name || 'this client') : 'this time'} — it becomes a full booking (black).</div>` : ''}
+    ${open && !TRN && !/^Same session as /.test(curNote) && (isWaitDp(curNote) || curSlot.client_id) ? `<button class="${isWaitDp(curNote) ? 'btn-primary' : 'btn-ghost'} tap" id="bkDpFlip" style="width:100%; margin-top:10px;">${isWaitDp(curNote) ? trL('✓ DP sudah masuk', '✓ DP received') : WAIT_DP}</button>` : ''}
     ${open && !trOnly ? `<div style="font-size:12px; font-weight:600; margin:10px 0 6px;">Note</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-notereason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>${TRN ? '' : '<div id="bkTrBox"></div>'}
       <input id="bkEditNote" value="${esc(curNote)}" placeholder="Write a note — e.g. press-on order, training, client name" style="width:100%; margin-top:8px; font-size:12.5px;">
@@ -4395,6 +4399,7 @@ function bkToggle(date, time, open, pre){
       <div id="bkForList" style="display:grid; gap:5px; margin-top:6px;"></div>
       <div id="bkForSel" style="margin-top:6px;"></div>
       <div id="bkSvcBox"></div>
+      <div id="bkWaitBox" style="margin-top:12px;"></div>
       <div style="font-size:12px; font-weight:600; margin:12px 0 6px;">Or block it for</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-forreason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div><div id="bkTrBox"></div>
       <input id="bkNoteX" placeholder="Note (optional) — e.g. 20 sets for @shop, Fida's cat-eye practice" style="width:100%; margin-top:8px; font-size:12px;">`}
@@ -4408,7 +4413,10 @@ function bkToggle(date, time, open, pre){
   document.body.appendChild(ov);
   const close = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ov.remove(); window.scrollTo(0, openY); bkToAnchor(); };
   ov.addEventListener('click', e => { if (e.target === ov) close(); });
-  { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { const c = clients.find(x => x.id === curSlot.client_id); close(); bkToggle(date, time, false, { sel: c ? { type:'client', id:c.id, label:c.name } : null, detail:true }); }; }
+  { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { const c = clients.find(x => x.id === curSlot.client_id); close(); bkToggle(date, time, false, { sel: c ? { type:'client', id:c.id, label:c.name } : null, wait: isWaitDp(curNote), detail:true }); }; }
+  { const fb = ov.querySelector('#bkDpFlip'); if (fb) fb.onclick = async () => { fb.disabled = true; const rest = dpBare(curNote);
+    const { error } = await sb.rpc('ngd_set_slot_note', { p_artist: document.getElementById('bkSchArtist').value, p_date: date, p_time: time, p_label: (isWaitDp(curNote) ? GOT_DP : WAIT_DP) + (rest ? ' · ' + rest : '') });
+    if (error){ fb.disabled = false; return alert(error.message); } close(); renderBkMonth(); }; }
   // training with who? shown once "Team training" is chosen (owner & admin only)
   let trAsk = !!TRN; const notePh = (ov.querySelector('#bkNoteX') || {}).placeholder || '';
   const drawTr = () => { const bx = ov.querySelector('#bkTrBox'); if (!bx) return; bx.innerHTML = trAsk && isOwnerOrAdmin ? trPickHtml(trHost, TRW) : '';
@@ -4429,9 +4437,14 @@ function bkToggle(date, time, open, pre){
   const svcBase = () => svcList().some(x => (x.group || 'base') === 'base' && SVC[x.key]);
   const svcText = () => svcList().filter(x => SVC[x.key]).map(x => svcName(x).replace(/ \(per (nail|kuku)\)/, '') + (x.per_nail ? ' ×' + SVC[x.key] : '')).join(' + ');
   const svcClose = () => svcOn() && svcBase() ? bkFit(date, time, bkDuration(SVC, svcTier)).takes.filter(t => !KEEP.has(t)) : [];
+  // crossed out without treatments: the only DP choice is "waiting for DP" (a full booking has all four DP choices)
+  let WAITING = !!(pre && pre.wait);
+  const drawWait = full => { const wb = ov.querySelector('#bkWaitBox'); if (!wb) return;
+    wb.innerHTML = full || REASON ? '' : `<button class="pill tap" id="bkWaitDp" aria-pressed="${WAITING}" style="font-size:12.5px; padding:10px 14px;${WAITING ? ' background:#B0566A; color:#fff; border-color:#B0566A;' : ' background:#fff;'}">${WAIT_DP}</button>`;
+    const w = wb.querySelector('#bkWaitDp'); if (w) w.onclick = () => { WAITING = !WAITING; drawSvc(); }; };
   const drawSvc = () => {
     const bx = ov.querySelector('#bkSvcBox'); if (!bx) return; const ok = ov.querySelector('#bkTgOk'), pair = ov.querySelector('#bkAlsoPair');
-    const full = svcOn() && SEL.type === 'client' && svcBase(); ok.textContent = full ? trL('Simpan booking', 'Save booking') : 'Close';
+    const full = svcOn() && SEL.type === 'client' && svcBase(); if (full && WAITING && !DPS) DPS = 'none'; drawWait(full); ok.textContent = full ? trL('Simpan booking', 'Save booking') : 'Close';
     if (pair) pair.closest('label').style.display = full ? 'none' : '';
     if (!svcOn()) { bx.innerHTML = ''; return; }
     if (!BOOK_CFG) { bx.innerHTML = ''; loadBookCfg().then(drawSvc); return; }
@@ -4445,7 +4458,7 @@ function bkToggle(date, time, open, pre){
         ${dur > 270 ? `<div style="font-size:12px; font-weight:600; margin-top:6px;">${trL('Lebih dari 4,5 jam = 2 slot, 2 DP', 'Over 4.5 hours = 2 slots, 2 DP')}</div>` : ''}
         ${b && b.list.length ? `<div style="font-size:12px; margin:10px 0 6px;">${b.why}</div><div class="row" style="gap:6px; flex-wrap:wrap;">${b.list.map(x => chip(`data-svcgo="${x.date}|${x.time}"`, `${x.date === date ? '' : esc(dayLabel(x.date)) + ' '}${dot(x.time)}`)).join('')}</div>` : b && !f.ok ? `<div style="font-size:12px; margin-top:8px;">${trL('Tidak ada jam lain yang muat bulan ini.', 'No other time fits this month.')}</div>` : ''}
         ${f.takes.length ? `<div style="font-size:12px; font-weight:600; margin:13px 0 2px;">${trL('Saran: tutup juga', 'Suggested: also close')}</div>${f.takes.map(t => `<label class="row" style="gap:9px; padding:7px 0; font-size:13px;"><input type="checkbox" data-svctake="${t}" ${KEEP.has(t) ? '' : 'checked'} style="width:20px; height:20px; margin:0;"><span><b>${dot(t)}</b> <span style="color:var(--muted);">${trL('klien ini selesai', 'this client ends')} ${bkHM(f.end)}</span></span></label>`).join('')}` : ''}</div>
-        ${SEL.type === 'client' ? `<div style="font-size:12px; font-weight:600; margin:13px 0 6px;">DP</div><div class="row" style="gap:6px; flex-wrap:wrap;">${[['ig', 'DP via IG'], ['none', trL('Belum DP', 'No DP yet')], ['website', 'DP via website'], ['personal', trL('Langsung ke nail artist', 'Paid personally')]].map(([k, l]) => chip(`data-svcdp="${k}"`, l, DPS === k)).join('')}</div>`
+        ${SEL.type === 'client' ? `<div style="font-size:12px; font-weight:600; margin:13px 0 6px;">DP</div><div class="row" style="gap:6px; flex-wrap:wrap;">${[['ig', 'DP via IG'], ['none', trL('Nunggu DP', 'Waiting for DP')], ['website', 'DP via website'], ['personal', trL('Langsung ke nail artist', 'Paid personally')]].map(([k, l]) => chip(`data-svcdp="${k}"`, l, DPS === k)).join('')}</div>`
           : `<div style="font-size:12px; color:var(--muted); margin-top:11px;">${trL('Simpan sebagai klien baru dulu = jadi booking lengkap.', 'Save as a new client first = a full booking.')}</div>`}`;
     } else if (Object.keys(SVC).length) est = `<div style="font-size:12px; color:var(--muted); margin-top:11px;">${trL('Pilih treatment-nya dulu.', 'Choose a treatment first.')}</div>`;
     bx.innerHTML = `<div style="background:var(--tint); border-radius:16px; padding:13px 14px 14px; margin-top:12px;"><div style="font-size:13px; font-weight:600;">${trL('Mau dikerjakan apa?', 'What will be done?')}</div>${grp}${est}</div>`;
@@ -4456,7 +4469,7 @@ function bkToggle(date, time, open, pre){
     const v = e.target.closest('[data-svc]'); if (v){ const k = v.dataset.svc, x = svcList().find(q => q.key === k), g = x.group || 'base';
       if (SVC[k]) delete SVC[k]; else { const on = svcList().filter(q => (q.group || 'base') === g && SVC[q.key]); if (g === 'removal' || g === 'design') on.forEach(q => delete SVC[q.key]); else if (g === 'base' && on.length >= 2) delete SVC[on[0].key]; SVC[k] = 1; } return drawSvc(); }
     const dp = e.target.closest('[data-svcdp]'); if (dp){ DPS = dp.dataset.svcdp; return drawSvc(); }
-    const go = e.target.closest('[data-svcgo]'); if (go){ const [d2, t2] = go.dataset.svcgo.split('|'), q = ov.querySelector('#bkForQ'), sel = SEL.type === 'none' ? { type:'text', label:q.value.trim() } : SEL; const nt = ov.querySelector('#bkNoteX').value; ov.remove(); bkToggle(d2, t2, false, { sel, svc: SVC, dp: DPS, note: nt, detail: pre && pre.detail }); }
+    const go = e.target.closest('[data-svcgo]'); if (go){ const [d2, t2] = go.dataset.svcgo.split('|'), q = ov.querySelector('#bkForQ'), sel = SEL.type === 'none' ? { type:'text', label:q.value.trim() } : SEL; const nt = ov.querySelector('#bkNoteX').value; ov.remove(); bkToggle(d2, t2, false, { sel, svc: SVC, dp: DPS, wait: WAITING, note: nt, detail: pre && pre.detail }); }
   });
   const norm = v => String(v||'').toLowerCase().replace(/^@+/, '').trim(), digits = v => String(v||'').replace(/\D/g, '');
   const clientLabel = c => c.name + (c.instagram ? ' @' + String(c.instagram).replace(/^@+/, '') : '');
@@ -4576,6 +4589,7 @@ function bkToggle(date, time, open, pre){
       const note = (ov.querySelector('#bkNoteX') || {}).value ? ov.querySelector('#bkNoteX').value.trim() : '';
       if (svcNote) label = label + ' · ' + svcNote;
       if (note) label = label ? label + ' · ' + note : '📝 ' + note;
+      if (WAITING && !REASON) label = WAIT_DP + (label ? ' · ' + label : '');
     }
     const also = partners.length && ov.querySelector('#bkAlsoPair') && ov.querySelector('#bkAlsoPair').checked ? partners : [];
     const btn = ov.querySelector('#bkTgOk'); btn.disabled = true; btn.textContent = 'Saving…';
@@ -4587,7 +4601,7 @@ function bkToggle(date, time, open, pre){
     if (!open && LEAVE !== time && !clientId && SEL.type !== 'text'){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
     if (!open && !linked && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
-    const pLabel = linked ? `Same session as ${time.replace(':','.')}` : !open && label ? (SEL.type === 'none' ? label : `Same session as ${time.replace(':','.')}`) : null;
+    const pLabel = linked ? `Same session as ${time.replace(':','.')}` : !open && label ? (SEL.type === 'none' && !(WAITING && !REASON) ? label : `Same session as ${time.replace(':','.')}`) : null;
     for (const p of also){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: p.time, p_open: open, p_label: pLabel, p_client: null }); if (r.error) alert(`${p.time}: ${r.error.message}`); }
     for (const t of takes){ const r = await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: t, p_open: false, p_label: `Same session as ${time.replace(':','.')}`, p_client: null }); if (r.error) alert(`${t}: ${r.error.message}`); }
     close(); renderBkMonth();
@@ -5155,7 +5169,7 @@ async function loadHomeLog(){
       items.push({fp:a.for_person || null, fname:a.for_name || null, apt:a.id, aid:a.artist_id, cid:a.client_id, name:a.client_name || ((clients.find(c => c.id === a.client_id)||{}).name) || 'Client', artist:a.artist_name || ((people.find(p => p.id === a.artist_id)||{}).name) || '', date:a.appt_date, start:a.start_min||0, what:a.summary||'', svc:a.services||null, dp:a.dp_amount||0}); }
     for (const o of ro.data||[]){ const k = o.client_id + '|' + o.odate + '|' + (o.for_person || ''); if (seen.has(k)) continue; seen.add(k);
       if (o.for_person){ const cnP = ((clients.find(c => c.id === o.client_id)||{}).name) || 'Client'; items.push({fp:o.for_person, fname:(PERSONS[o.for_person]||{}).name || '', ovr:o.id, aid:o.artist_id, cid:o.client_id, name:cnP, artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); continue; }
-      const cn0 = ((clients.find(c => c.id === o.client_id)||{}).name) || '', lb0 = (o.label || '').split('@')[0].trim(); items.push({ovr:o.id, aid:o.artist_id, cid:o.client_id, name:(cn0 && lb0 && !lb0.toLowerCase().startsWith(cn0.split(' ')[0].toLowerCase()) ? lb0 : cn0) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
+      const cn0 = ((clients.find(c => c.id === o.client_id)||{}).name) || '', lb0 = dpBare(o.label).split('@')[0].trim(); items.push({ovr:o.id, aid:o.artist_id, cid:o.client_id, name:(cn0 && lb0 && !lb0.toLowerCase().startsWith(cn0.split(' ')[0].toLowerCase()) ? lb0 : cn0) || o.label || 'Client', artist:((people.find(p => p.id === o.artist_id)||{}).name) || '', date:o.odate, start:o.omin||0, what:''}); }
     // deadline: 15 min before the same artist's next client that day, otherwise 20.00
     const dlOf = i => { const n = items.filter(x => x.aid === i.aid && x.date === i.date && x.cid !== i.cid && x.start > i.start).map(x => x.start); return n.length ? Math.max(Math.min(...n) - 15, i.start + 30) : 1200; };
     const todo = items.map(i => { const tr = trByKey.get(i.cid + '|' + i.date + '|' + (i.fp || '')), dl = dlOf(i); return { ...i, tr, dl, nextClient: dl !== 1200, need: !tr ? 'log' : (sent.has(tr) ? '' : 'photo') }; })
