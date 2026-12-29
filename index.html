@@ -89,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261229133001';
+(function(){ var B='20261229133002';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -6559,9 +6559,14 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
         <div class="toggle ${CFG.is_open ? 'on' : ''}" id="modOpen"><div class="knob"></div></div>
       </div>
       <div class="row" style="justify-content:space-between; margin-top:10px; gap:8px;">
-        <div style="font-size:12.5px; flex:1;">Dates shown until</div>
+        <div style="font-size:12.5px; flex:1;">${trL('Tanggal dari', 'Dates from')}</div>
+        <input type="date" id="modFrom" value="${CFG.open_from || ''}" style="width:auto;">
+      </div>
+      <div class="row" style="justify-content:space-between; margin-top:10px; gap:8px;">
+        <div style="font-size:12.5px; flex:1;">${trL('Sampai', 'Until')}</div>
         <input type="date" id="modUntil" value="${CFG.open_until}" style="width:auto;">
       </div>
+      <div style="font-size:11px; color:var(--muted); margin-top:8px;">${trL('Jam = ikut jadwal Fida di Bookings. Satu model per hari.', 'Times = Fida\'s schedule in Bookings. One model a day.')}</div>
       <div class="divider"></div>
       <button class="btn-ghost tap" data-evpts style="width:100%; font-size:11.5px; margin-bottom:10px; display:${isOwner ? '' : 'none'};">📝 Edit poin penilaian sesi model</button>
       <div style="font-size:12.5px;">Close a date <span style="color:var(--muted); font-size:11px;">(holiday, Fida busy, etc.)</span></div>
@@ -6579,6 +6584,10 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     document.getElementById('modUntil').onchange = async e => {
       const { error } = await sb.from('ngd_model_cfg').update({ open_until: e.target.value, updated_at: new Date().toISOString() }).eq('id', 1);
       if (error) return alert(error.message); CFG.open_until = e.target.value;
+    };
+    document.getElementById('modFrom').onchange = async e => {
+      const { error } = await sb.from('ngd_model_cfg').update({ open_from: e.target.value || null, updated_at: new Date().toISOString() }).eq('id', 1);
+      if (error) return alert(error.message); CFG.open_from = e.target.value || null;
     };
     document.getElementById('modCloseBtn').onclick = async () => {
       const d = document.getElementById('modCloseDay').value; if (!d) return;
@@ -6604,7 +6613,8 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
   document.addEventListener('click', e => { const f = e.target.closest('[data-modf]'); if (!f) return; FILTER = f.dataset.modf; renderFilters(); renderList(); });
 
   const AVN = { mon08:'Mon 08.00', mon10:'Mon 10.00', tue11:'Tue 11.00', wed08:'Wed 08.00', wed10:'Wed 10.00', thu08:'Thu 08.00', thu10:'Thu 10.00' };
-  const AVL = a => ['mon08','mon10','tue11','wed08','wed10','thu08','thu10'].filter(k => a.includes(k)).map(k => AVN[k]).join(', ');
+  ['mon','tue','wed','thu'].forEach((d, i) => { const n = ['Mon','Tue','Wed','Thu'][i]; AVN[d + '_am'] = n + ' 08/09'; AVN[d + '_pm'] = n + ' 13/13.30'; });
+  const AVL = a => Object.keys(AVN).filter(k => a.includes(k)).map(k => AVN[k]).join(', ');
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-modassign]'); if (!b) return;
     const id = b.dataset.modassign, r = REQ.find(x => x.id === id); const d = document.querySelector(`[data-asd="${id}"]`).value, tm = document.querySelector(`[data-ast="${id}"]`).value;
@@ -6625,10 +6635,11 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     box.innerHTML = rows.map(r => {
       const clash = r.status === 'pending' && takenDays.has(r.slot_date);
       const past = !!r.slot_date && r.slot_date < t;
+      const asg = `<input type="date" data-asd="${r.id}" style="flex:1; min-width:140px;"><select data-ast="${r.id}" style="width:auto;">${['08:00','09:00','13:00','13:30','10:00','11:00'].map(x => `<option value="${x}">${x.replace(':','.')}</option>`).join('')}</select><button class="btn-primary tap" data-modassign="${r.id}">Give date & confirm</button>`;
       const acts = (r.status === 'pending' && !r.slot_date)
-        ? `<div class="row" style="gap:6px; flex-wrap:wrap; width:100%;"><input type="date" data-asd="${r.id}" style="flex:1; min-width:140px;"><select data-ast="${r.id}" style="width:auto;"><option value="08:00">08.00</option><option value="10:00">10.00</option><option value="11:00">11.00</option></select><button class="btn-primary tap" data-modassign="${r.id}">Give date & confirm</button><button class="btn-ghost tap" data-modst="rejected" data-id="${r.id}">Remove</button></div>`
+        ? `<div class="row" style="gap:6px; flex-wrap:wrap; width:100%;">${asg}<button class="btn-ghost tap" data-modst="rejected" data-id="${r.id}">Remove</button></div>`
         : r.status === 'pending'
-        ? `<button class="btn-primary tap" data-modst="approved" data-id="${r.id}">Confirm</button><button class="btn-ghost tap" data-modst="rejected" data-id="${r.id}">Not chosen</button>`
+        ? `<button class="btn-primary tap" data-modst="approved" data-id="${r.id}">Confirm</button><button class="btn-ghost tap" data-modst="rejected" data-id="${r.id}">Not chosen</button><details style="width:100%; font-size:12px;"><summary style="cursor:pointer; padding:8px 0;">${trL('Kasih tanggal lain', 'Give another date')}</summary><div class="row" style="gap:6px; flex-wrap:wrap;">${asg}</div></details>`
         : r.status === 'approved'
           ? `<button class="btn-primary tap" data-modst="done" data-id="${r.id}">Done ✓</button><button class="btn-ghost tap" data-modst="noshow" data-id="${r.id}">No-show</button><button class="btn-ghost tap" data-modst="cancelled" data-id="${r.id}">Cancelled</button>`
           : `<button class="btn-ghost tap" data-modst="pending" data-id="${r.id}" style="font-size:11px;">Move back to Waiting</button>`;
