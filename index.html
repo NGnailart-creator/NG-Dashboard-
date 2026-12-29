@@ -89,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261229133002';
+(function(){ var B='20261229133003';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -6548,6 +6548,9 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     setTimeout(() => document.getElementById('modCopy').textContent = 'Copy link', 1500);
   };
 
+  let BLOCKS = [];
+  const blockOf = r => BLOCKS.find(b => b.request_id === r.id || (b.whatsapp && b.whatsapp === r.whatsapp) || (b.instagram && b.instagram === r.instagram) || (b.threads && b.threads === r.threads));
+  const blockWhy = b => b.kind === 'noshow' ? trL('Tidak datang / telat lebih dari 15 menit', 'No-show / over 15 minutes late') : trL('Attitude', 'Attitude') + (b.reason ? ': ' + b.reason : '');
   function renderSet(){
     if (!canSet || !CFG) return;
     const t = today();
@@ -6574,7 +6577,10 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
         <input type="date" id="modCloseDay" min="${t}" style="flex:1;">
         <button class="btn-primary tap" id="modCloseBtn" style="white-space:nowrap;">Close</button>
       </div>
-      <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:6px;">${closed.length ? closed.map(c => `<span class="tag">${fmtD(c.day)} <a href="#" data-modreopen="${c.day}" style="color:var(--muted); margin-left:4px; text-decoration:none;">✕</a></span>`).join('') : '<span style="font-size:11px; color:var(--muted);">No closed dates.</span>'}</div>`;
+      <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:6px;">${closed.length ? closed.map(c => `<span class="tag">${fmtD(c.day)} <a href="#" data-modreopen="${c.day}" style="color:var(--muted); margin-left:4px; text-decoration:none;">✕</a></span>`).join('') : '<span style="font-size:11px; color:var(--muted);">No closed dates.</span>'}</div>
+      <div class="divider"></div>
+      <div style="font-size:12.5px;">${trL('Diblokir', 'Blocked')} <span style="color:var(--muted); font-size:11px;">(${trL('tidak bisa daftar lagi', 'cannot sign up again')})</span></div>
+      ${BLOCKS.length ? BLOCKS.map(b => `<div class="row" style="justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid var(--hairline); margin-top:6px;"><span style="font-size:12.5px;"><b style="font-weight:600;">${esc(b.name || '')}</b> @${esc(b.instagram || '')}<span style="display:block; font-size:11px; color:var(--muted); margin-top:2px;">${esc(blockWhy(b))} · ${esc(b.by_name || '')}</span></span>${b.request_id ? `<button class="btn-ghost tap" data-modunblock="${b.id}" style="font-size:11px; padding:9px 12px; flex:none;">${trL('Buka blokir', 'Unblock')}</button>` : ''}</div>`).join('') : `<div style="font-size:11px; color:var(--muted); margin-top:6px;">${trL('Belum ada.', 'Nobody yet.')}</div>`}`;
     document.getElementById('modOpen').onclick = async () => {
       const v = !CFG.is_open;
       if (!confirm(v ? 'Open the form for new sign-ups?' : 'Close the form? People will see that sign-ups are closed.')) return;
@@ -6633,7 +6639,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
     const box = document.getElementById('modList');
     if (!rows.length){ box.innerHTML = `<div class="card" style="font-size:12px; color:var(--muted); text-align:center;">${FILTER === 'pending' ? 'No new sign-ups.' : FILTER === 'upcoming' ? 'No confirmed models yet.' : 'Nothing here yet.'}</div>`; return; }
     box.innerHTML = rows.map(r => {
-      const clash = r.status === 'pending' && takenDays.has(r.slot_date);
+      const blk = blockOf(r), clash = r.status === 'pending' && takenDays.has(r.slot_date);
       const past = !!r.slot_date && r.slot_date < t;
       const asg = `<input type="date" data-asd="${r.id}" style="flex:1; min-width:140px;"><select data-ast="${r.id}" style="width:auto;">${['08:00','09:00','13:00','13:30','10:00','11:00'].map(x => `<option value="${x}">${x.replace(':','.')}</option>`).join('')}</select><button class="btn-primary tap" data-modassign="${r.id}">Give date & confirm</button>`;
       const acts = (r.status === 'pending' && !r.slot_date)
@@ -6661,6 +6667,7 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
         <div class="row" style="gap:6px; margin-top:10px; flex-wrap:wrap;">${(r.photos || []).map(p => URLS[p] ? `<a href="${URLS[p]}" target="_blank" rel="noopener"><img src="${URLS[p]}" style="width:84px; height:84px; object-fit:cover; border-radius:10px; border:1px solid var(--hairline);"></a>` : '<div style="width:84px; height:84px; border-radius:10px; background:var(--tint);"></div>').join('') || '<span style="font-size:11px; color:var(--muted);">Photos removed</span>'}</div>
         <div style="margin-top:10px;"><input data-modnote="${r.id}" placeholder="Team note (e.g. contacted on WA)" value="${esc(r.team_note || '')}" style="font-size:12px;"></div>
         <div class="row" style="gap:6px; margin-top:10px; flex-wrap:wrap;">${acts}</div>
+        ${blk ? `<div style="font-size:12px; font-weight:600; color:#B0566A; margin-top:10px;">${trL('Diblokir', 'Blocked')} · ${esc(blockWhy(blk))}</div>` : `<button class="tap" data-modblock="${r.id}" style="background:none; border:0; padding:12px 0 4px; font:inherit; font-size:12px; color:#8A2D1F; text-decoration:underline; cursor:pointer;">${trL('Blokir karena attitude', 'Block for attitude')}</button>`}
         ${mTimerHtml(r)}
         ${evalBtn(r) ? `<div class="row" style="gap:6px; margin-top:8px; flex-wrap:wrap;">${evalBtn(r)}</div>` : ''}
         <div style="font-size:10px; color:var(--muted); margin-top:8px;">Signed up ${new Date(r.created_at).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}${r.handled_by ? ' · ' + esc(STL[r.status]) + ' by ' + esc(r.handled_by) : ''}${past && r.status === 'pending' ? ' · date has passed' : ''}</div>
@@ -6669,12 +6676,22 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
   }
 
   document.addEventListener('click', async e => {
+    const k = e.target.closest('[data-modblock]'), u = e.target.closest('[data-modunblock]'); if (!k && !u) return;
+    if (u){ const x = BLOCKS.find(z => z.id === u.dataset.modunblock); if (!x || !confirm(trL(`Buka blokir ${x.name}? Dia bisa daftar lagi.`, `Unblock ${x.name}? She can sign up again.`))) return;
+      u.disabled = true; const { error } = await sb.rpc('ngd_model_set_block', { p_id: x.request_id, p_on: false }); if (error){ u.disabled = false; return alert(error.message); } return loadModels(); }
+    const r = REQ.find(x => x.id === k.dataset.modblock); if (!r) return;
+    const why = prompt(trL(`Blokir ${r.name}? WhatsApp, IG, dan Threads-nya tidak bisa daftar lagi.\n\nTulis alasannya (hanya tim yang lihat):`, `Block ${r.name}? Her WhatsApp, IG and Threads can't sign up again.\n\nWrite the reason (team only):`)); if (why === null) return;
+    if (!why.trim()) return alert(trL('Tulis alasannya dulu.', 'Write the reason first.'));
+    k.disabled = true; const { error } = await sb.rpc('ngd_model_set_block', { p_id: r.id, p_on: true, p_reason: why }); if (error){ k.disabled = false; return alert(error.message); } loadModels();
+  });
+  document.addEventListener('click', async e => {
     const b = e.target.closest('[data-modst]'); if (!b) return;
     const r = REQ.find(x => x.id === b.dataset.id); if (!r) return; const st = b.dataset.modst;
     if (st === 'approved'){
       const other = REQ.find(x => x.id !== r.id && x.slot_date === r.slot_date && (x.status === 'approved' || x.status === 'done'));
       if (other && !confirm(other.name + ' is already confirmed for ' + fmtD(r.slot_date) + '. Confirm ' + r.name + ' as well?')) return;
       if (!confirm('Confirm ' + r.name + ' for ' + fmtD(r.slot_date) + ' at ' + r.slot_time.replace(':', '.') + '?\nShe will be put on Fida\'s schedule (free, as a client card), so Fida checks in and logs the treatment as usual. The date closes on the form. Remember to tell her on WhatsApp / Instagram / Threads.')) return;
+    } else if (st === 'noshow'){ if (!confirm(trL(`${r.name} tidak datang atau telat lebih dari 15 menit? Dia otomatis diblokir dan tidak bisa daftar lagi.`, `${r.name} didn't come, or was over 15 minutes late? She is blocked and can't sign up again.`))) return;
     } else if (!confirm('Mark ' + r.name + ' as "' + STL[st] + '"?')) return;
     const { error } = await sb.rpc('ngd_model_set_status', { p_id: r.id, p_status: st });
     if (error) return alert(error.message); loadModels(); if (typeof renderBkMonth === 'function') renderBkMonth({ auto:true });
@@ -6970,13 +6987,14 @@ document.addEventListener('click', async e => { const bf = e.target.closest('[da
 
   async function loadModels(){
     await loadEvals().catch(() => {});
-    const [rq, cf, cl] = await Promise.all([
+    const [rq, cf, cl, bl] = await Promise.all([
       sb.from('ngd_model_requests').select('*').order('slot_date'),
       sb.from('ngd_model_cfg').select('*').eq('id', 1).maybeSingle(),
-      sb.from('ngd_model_closed').select('*').order('day')
+      sb.from('ngd_model_closed').select('*').order('day'),
+      sb.from('ngd_model_blocks').select('*').order('created_at', { ascending: false })
     ]);
     if (rq.error){ document.getElementById('modList').innerHTML = '<div class="card" style="font-size:12px;">Could not load: ' + esc(rq.error.message) + '</div>'; return; }
-    REQ = rq.data || []; CFG = cf.data; CLOSED = cl.data || [];
+    REQ = rq.data || []; CFG = cf.data; CLOSED = cl.data || []; BLOCKS = bl.data || [];
     renderSet(); renderFilters(); renderList();
     const need = [...new Set(REQ.flatMap(r => r.photos || []).filter(p => !URLS[p]))];
     if (need.length){
