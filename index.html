@@ -3891,6 +3891,7 @@ calPage.firstElementChild.insertAdjacentHTML('afterend', `
       <span><b style="font-weight:600; color:var(--text);">08.00</b> open</span><span style="text-decoration:line-through;">08.00</span> closed<span><span style="background:var(--text); color:var(--bg); border-radius:4px; padding:0 4px; text-decoration:line-through;">08.00</span> booked</span>
     </div>
     <div id="bkEditBar" style="margin-top:8px;"></div>
+    <div id="bkOpenAt"></div>
     <div id="bkMonth" style="margin-top:6px;"></div>
     <button class="btn-primary tap" id="bkIgBtn" style="width:100%; margin-top:10px;">⬇ Download schedule for Instagram</button>
     <button class="btn-primary tap" id="bkAddBtn" style="width:100%; margin-top:8px;">+ Add booking for a client</button>
@@ -5032,7 +5033,7 @@ if (document.getElementById('page-website')){
     <div style="display:grid; gap:8px; margin-top:10px;">
       <label style="font-size:10.5px; color:var(--muted);">When can clients book a month?</label>
       <select id="bkOpenMode"><option value="auto">Automatic — each month opens on the last Tuesday of the month before</option><option value="manual">Manual — I choose the date myself</option></select>
-      <div id="bkOpenAuto" class="row" style="gap:6px; align-items:center;"><span style="flex:2.6; font-size:11px; color:var(--muted);">Opens at (hour, Jakarta time)</span><input id="bkOpenHour" type="number" min="0" max="23" style="flex:1;" /></div>
+      <div id="bkOpenAuto" class="row" style="gap:6px; align-items:center;"><span style="flex:2.6; font-size:11px; color:var(--muted);">Usual hour (used if nobody sets that month’s time)</span><input id="bkOpenHour" type="number" min="0" max="23" style="flex:1;" /></div>
       <div id="bkOpenManual" style="display:none;"><label style="font-size:10.5px; color:var(--muted);">Booking open until</label><input id="bkOpenUntil" type="date" /></div>
       <div id="bkOpenNow" style="font-size:11px; background:var(--tint); border-radius:10px; padding:8px 10px;"></div>
       <div class="row" style="gap:6px;"><div style="flex:1;"><label style="font-size:10.5px; color:var(--muted);">DP owner</label><input id="bkDpOwner" type="number" /></div><div style="flex:1;"><label style="font-size:10.5px; color:var(--muted);">DP senior</label><input id="bkDpSenior" type="number" /></div><div style="flex:1;"><label style="font-size:10.5px; color:var(--muted);">DP junior</label><input id="bkDpJunior" type="number" /></div></div>
@@ -5874,6 +5875,39 @@ document.addEventListener('click', async e => {
   if (error) { alert(error.message); b.disabled = false; return; }
   rmLoad();
 });
+// ---------- website opening time: Admin sets it every month, before the last Tuesday ----------
+// asked from Monday 08.00 (the day before) until it is filled; if nobody fills it, the usual hour applies
+let OT = null, OT_SNOOZE = 0;
+const otDay = d => new Date(d + 'T00:00:00').toLocaleDateString(trL('id-ID', 'en-GB'), { weekday:'long', day:'numeric', month:'long' });
+const otMonth = d => new Date(d + 'T00:00:00').toLocaleDateString(trL('id-ID', 'en-GB'), { month:'long' });
+async function otLoad(){
+  const { data, error } = await sb.rpc('ngd_open_time_status'); if (error) return; OT = data;
+  const box = document.getElementById('bkOpenAt');
+  if (box) box.innerHTML = !OT ? '' : `<div class="row" style="justify-content:space-between; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; background:var(--tint); border-radius:12px;"><span style="font-size:12px; line-height:1.45;">${trL('Jadwal', 'Website opens')} ${esc(otMonth(OT.month))} ${trL('buka di web', 'on')}<br><b style="font-size:13px; font-weight:600;">${esc(otDay(OT.date))}, ${OT.time.replace(':', '.')}</b>${OT.chosen ? '' : `<br><span style="color:#B0566A;">${trL('Jam belum dipilih', 'Time not chosen yet')}</span>`}</span><button class="btn-ghost tap" id="otEdit" style="padding:10px 14px; font-size:12px; flex:none;">${OT.chosen ? trL('Ubah', 'Change') : trL('Pilih jam', 'Choose')}</button></div>`;
+  const b = document.getElementById('otEdit'); if (b) b.onclick = otAsk;
+  if (OT && OT.ask && currentUser.role === 'Admin' && Date.now() > OT_SNOOZE && !document.getElementById('otPop')) otAsk();
+}
+function otAsk(){
+  if (!OT || document.getElementById('otPop')) return; const o = OT; let T = o.chosen ? o.time : '';
+  const ov = document.createElement('div'); ov.id = 'otPop';
+  ov.style.cssText = 'position:fixed; inset:0; background:rgba(20,20,20,.45); z-index:9999; display:flex; align-items:flex-end; justify-content:center;';
+  ov.innerHTML = `<div style="background:var(--bg,#FFF7EF); width:100%; max-width:480px; border-radius:22px 22px 0 0; padding:22px 18px 26px;">
+    <div class="eyebrow">${esc(otDay(o.date))}</div>
+    <div style="font-size:18px; font-weight:600; line-height:1.35; margin-top:4px;">${trL(`Jadwal ${otMonth(o.month)} mau dibuka jam berapa di web?`, `What time should ${otMonth(o.month)} open on the website?`)}</div>
+    <div class="row" style="gap:8px; margin-top:16px;" id="otChips"></div>
+    <label style="display:block; font-size:12px; margin-top:14px;">${trL('Jam lain', 'Another time')}<input id="otTime" type="time" min="06:00" max="21:00" value="${T}" style="width:100%; font-size:16px; margin-top:6px;"></label>
+    <div style="font-size:12px; color:var(--muted); margin-top:10px;">${trL('Klien VIP dan yang ulang tahun masuk 1 jam lebih awal.', 'VIP and birthday clients get in 1 hour earlier.')}</div>
+    <div class="row" style="gap:8px; margin-top:18px;"><button class="btn-ghost tap" id="otLater" style="flex:1;">${o.ask ? trL('Nanti dulu', 'Later') : trL('Batal', 'Cancel')}</button><button class="btn-primary tap" id="otSave" style="flex:1;">${trL('Simpan', 'Save')}</button></div></div>`;
+  document.body.appendChild(ov);
+  const inp = ov.querySelector('#otTime'), draw = () => { ov.querySelector('#otChips').innerHTML = ['08:00', '12:00'].map(t => `<button class="pill tap" data-ott="${t}" aria-pressed="${T === t}" style="flex:1; font-size:15px; padding:13px;${T === t ? ' background:#111; color:#fff; border-color:#111;' : ' background:#fff;'}">${t.replace(':', '.')}</button>`).join(''); };
+  draw(); inp.oninput = () => { T = inp.value; draw(); };
+  ov.addEventListener('click', e => { const c = e.target.closest('[data-ott]'); if (c){ T = c.dataset.ott; inp.value = T; draw(); } });
+  ov.querySelector('#otLater').onclick = () => { OT_SNOOZE = Date.now() + 30 * 60000; ov.remove(); };
+  ov.querySelector('#otSave').onclick = async e => { if (!T) return alert(trL('Pilih jamnya dulu.', 'Choose a time first.')); const b = e.target; b.disabled = true;
+    const { error } = await sb.rpc('ngd_set_open_time', { p_date: o.date, p_time: T }); if (error){ b.disabled = false; return alert(error.message); }
+    ov.remove(); otLoad(); };
+}
+if (['Admin','Owner'].includes(currentUser.role)) { setTimeout(otLoad, 1800); setInterval(() => { if (!document.hidden) otLoad(); }, 300000); }
 if (['Admin','Owner'].includes(currentUser.role)) { setTimeout(rmLoad, 1400); setInterval(rmLoad, 60000); }
 if (currentUser.role === 'Admin') { const ping = () => { if (!document.hidden) sb.rpc('ngd_open_ping').then(() => {}); }; ping(); document.addEventListener('visibilitychange', ping); }
 
