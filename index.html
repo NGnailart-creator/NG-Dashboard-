@@ -4267,7 +4267,7 @@ async function bkInstagram(){
       if (i && off(days[i-1])) return;
       let n = 1; while (days[i+n] && off(days[i+n])) n++;
       const a = new Date(d.date + 'T00:00:00').getDate(), b = new Date(days[i+n-1].date + 'T00:00:00').getDate(), mo = MONTH_NAMES[BK_MONTH.m], span = `${n > 1 ? a + ' – ' + b : a} ${mo}`;
-      const two = n * rowH >= 150, ph = two ? 128 : Math.min(rowH * 0.78, 62), pw = two ? 380 : 520, mid = top + rowH * i + n * rowH / 2, X = W / 2;
+      const two = n * rowH >= 150, ph = two ? 128 : Math.min(rowH * 0.78, 62), pw = 690, mid = top + rowH * i + n * rowH / 2, X = W / 2;
       g.fillStyle = isOwner ? '#E2D8D0' : '#EBE2D8'; g.beginPath(); { const l = X - pw/2, tp = mid - ph/2, rr = two ? 36 : ph/2; g.moveTo(l+rr, tp); g.arcTo(l+pw, tp, l+pw, tp+ph, rr); g.arcTo(l+pw, tp+ph, l, tp+ph, rr); g.arcTo(l, tp+ph, l, tp, rr); g.arcTo(l, tp, l+pw, tp, rr); g.closePath(); } g.fill();
       g.fillStyle = '#141414'; g.textAlign = 'center';
       if (two){ g.font = F(42); g.fillText('On leave', X, mid - 4); g.font = F(30); g.fillText(span, X, mid + 38); } else { g.font = F(Math.min(size, 32)); g.fillText(`${span} · On leave`, X, mid + size * 0.3); }
