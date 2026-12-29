@@ -3904,6 +3904,7 @@ calPage.firstElementChild.insertAdjacentHTML('afterend', `
     <div id="bkEditBar" style="margin-top:8px;"></div>
     <div id="bkOpenAt"></div>
     <div id="bkMonth" style="margin-top:6px;"></div>
+    <button class="btn-ghost tap" id="bkLeaveBtn" style="width:100%; margin-top:10px;">On leave</button>
     <button class="btn-primary tap" id="bkIgBtn" style="width:100%; margin-top:10px;">⬇ Download schedule for Instagram</button>
     <button class="btn-primary tap" id="bkAddBtn" style="width:100%; margin-top:8px;">+ Add booking for a client</button>
     <div id="bkAddForm"></div>
@@ -4149,7 +4150,7 @@ async function renderBkMonth(opts){
   const first = `${BK_MONTH.y}-${String(BK_MONTH.m+1).padStart(2,'0')}-01`;
   const { data, error } = await sb.rpc('ngd_team_month', { p_artist: artist, p_month: first });
   if (error){ box.innerHTML = `<div style="font-size:11px; color:#B0566A;">${esc(error.message)}</div>`; return; }
-  BK_MDATA = data || [];
+  BK_MDATA = data || []; try { await loadLeaves(); } catch(_) { LEAVES = []; }
   const useAnchor = !(opts && opts.auto) && BK_ANCHOR && Date.now() - BK_ANCHOR.at < 10 * 60000;
   if (useAnchor){ drawBkMonthNow(); bkToAnchor(); setTimeout(() => { BK_ANCHOR = null; }, 700); } else drawBkMonth();
 }
@@ -4164,7 +4165,7 @@ function drawBkMonthNow(){
     const dt = new Date(d.date + 'T00:00:00'), past = d.date < today;
     return `<div data-bkday="${d.date}" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dotted var(--hairline); ${past ? 'opacity:.45;' : ''}">
       <div style="width:34px; text-align:center; flex:none;"><div style="font-size:15px;">${dt.getDate()}</div><div style="font-size:8.5px; letter-spacing:.12em; color:var(--muted); text-transform:uppercase;">${dt.toLocaleDateString('en-GB',{weekday:'short'})}</div></div>
-      <div style="display:flex; flex-wrap:wrap; gap:5px; flex:1;">${(d.slots||[]).map((sl, si, arr) => {
+      <div style="display:flex; flex-wrap:wrap; gap:5px; flex:1;">${onLeave(d.date) ? '<span style="flex-basis:100%;"><span style="font-size:10.5px; font-weight:500; background:#EBE2D8; border-radius:999px; padding:3px 10px;">On leave</span></span>' : ''}${(d.slots||[]).map((sl, si, arr) => {
         const t = sl.time.replace(':','.'), sep = si && arr[si-1].group !== sl.group ? '<span style="width:1px; background:var(--hairline); align-self:stretch; margin:0 2px;"></span>' : '';
         return sep + (() => {
         if (sl.booked) return `<span title="${esc(sl.booked.client||'')} ${sl.booked.start}–${sl.booked.end}" style="background:var(--text); color:var(--bg); border-radius:8px; padding:5px 7px; font-size:11.5px; text-decoration:line-through; line-height:1.1; text-align:center;">${t}<br><span style="font-size:8px; text-decoration:none; display:inline-block;">${esc((sl.booked.client||'booked').split(' ')[0])}</span></span>`;
@@ -4210,12 +4211,36 @@ document.getElementById('bkSchArtist').onchange = () => { if (BK_EDIT && BK_PEND
 document.getElementById('bkMPrev').onclick = () => { if (BK_EDIT && BK_PEND.size && !confirm('Discard unsaved schedule changes?')) return; BK_EDIT = false; BK_PEND.clear(); BK_MONTH.m--; if (BK_MONTH.m < 0){ BK_MONTH.m = 11; BK_MONTH.y--; } renderBkMonth(); };
 document.getElementById('bkMNext').onclick = () => { if (BK_EDIT && BK_PEND.size && !confirm('Discard unsaved schedule changes?')) return; BK_EDIT = false; BK_PEND.clear(); BK_MONTH.m++; if (BK_MONTH.m > 11){ BK_MONTH.m = 0; BK_MONTH.y++; } renderBkMonth(); };
 function sessionsText(sess){ return (sess||[]).map(g => g.map(t => t.endsWith(':00') ? t.slice(0,2) : t.replace(':','.')).join('/')).join(', '); }
+// ----- On leave: a date range per nail artist; closes the open times and shows as a small label on the Instagram schedule -----
+let LEAVES = [];
+const onLeave = d => LEAVES.some(l => d >= l.from && d <= l.to);
+async function loadLeaves(){ const a = document.getElementById('bkSchArtist').value; if (!a){ LEAVES = []; return; } const { data, error } = await sb.rpc('ngd_leaves_list', { p_artist: a }); if (error) throw error; LEAVES = data || []; }
+const leaveSpan = (a, b) => { const x = new Date(a + 'T00:00:00'), y = new Date(b + 'T00:00:00'), m = d => d.toLocaleDateString('en-GB', { month:'short' }); return a === b ? `${x.getDate()} ${m(x)}` : m(x) === m(y) ? `${x.getDate()} – ${y.getDate()} ${m(y)}` : `${x.getDate()} ${m(x)} – ${y.getDate()} ${m(y)}`; };
+async function leaveSheet(){
+  try { await loadLeaves(); } catch(e){ return alert(e.message); }
+  const today = todayISO(), list = LEAVES.filter(l => l.to >= today), first = `${BK_MONTH.y}-${String(BK_MONTH.m+1).padStart(2,'0')}-01`, min = today;
+  const ov = ciSheet(`<div style="font-size:17px; font-weight:600;">On leave · ${esc(bkArtistName())}</div>
+    ${list.map(l => `<div class="row" style="justify-content:space-between; align-items:center; border-bottom:1px solid var(--hairline); padding:10px 0; font-size:13.5px;"><span>${leaveSpan(l.from, l.to)}</span><button class="btn-ghost tap" data-lvdel="${l.id}" style="font-size:11.5px; padding:7px 12px;">${trL('Hapus', 'Remove')}</button></div>`).join('')}
+    <div class="row" style="gap:8px; margin-top:14px;"><label style="flex:1; min-width:0; font-size:11.5px;">${trL('Mulai', 'First day')}<input type="date" id="lvFrom" min="${min}" value="${first > min ? first : min}" style="width:100%; margin-top:4px;"></label><label style="flex:1; min-width:0; font-size:11.5px;">${trL('Sampai', 'Last day')}<input type="date" id="lvTo" min="${min}" value="${first > min ? first : min}" style="width:100%; margin-top:4px;"></label></div>
+    <div style="font-size:11.5px; color:var(--muted); margin-top:8px;">${trL('Jam yang masih buka ikut ditutup. Booking tetap ada.', 'Open times close too. Bookings stay.')}</div>
+    <button class="btn-primary tap" id="lvSave" style="width:100%; margin-top:14px; padding:13px;">${trL('Simpan', 'Save')}</button><button class="btn-ghost tap" data-cix style="width:100%; margin-top:8px; padding:11px;">${trL('Tutup', 'Close')}</button>`);
+  const f = ov.querySelector('#lvFrom'), t = ov.querySelector('#lvTo'), artist = document.getElementById('bkSchArtist').value;
+  f.onchange = () => { if (t.value < f.value) t.value = f.value; };
+  ov.querySelector('#lvSave').onclick = async e => { const b = e.currentTarget; if (!f.value || !t.value || t.value < f.value) return alert(trL('Cek lagi tanggalnya.', 'Please check the dates.')); b.disabled = true;
+    const r = await sb.rpc('ngd_leave_save', { p_artist: artist, p_from: f.value, p_to: t.value }); if (r.error){ b.disabled = false; return alert(r.error.message); }
+    const c = await sb.rpc('ngd_set_slots_bulk', { p_artist: artist, p_from: f.value, p_to: t.value, p_open: false }); if (c.error) alert(trL('Label tersimpan, tapi jamnya belum tertutup: ', 'The label is saved, but the times are still open: ') + c.error.message);
+    ov.remove(); renderBkMonth(); };
+  ov.addEventListener('click', async e => { const d = e.target.closest('[data-lvdel]'); if (!d) return; if (!confirm(trL('Hapus label libur ini? Jamnya tetap tertutup sampai dibuka lagi.', 'Remove this leave? The times stay closed until you reopen them.'))) return; const r = await sb.rpc('ngd_leave_delete', { p_id: d.dataset.lvdel }); if (r.error) return alert(r.error.message); ov.remove(); await renderBkMonth(); leaveSheet(); });
+}
 async function bkInstagram(){
   const artist = people.find(p => p.id === document.getElementById('bkSchArtist').value); if (!artist) return;
   const first = `${BK_MONTH.y}-${String(BK_MONTH.m+1).padStart(2,'0')}-01`;
   const { data, error } = await sb.rpc('ngd_team_month', { p_artist: artist.id, p_month: first });
   if (error) return alert(error.message);
+  try { await loadLeaves(); } catch(e){ return alert(e.message); }
   const days = (data||[]).filter(d => (d.slots||[]).length);
+  // a leave day with a booking on it stays a normal row
+  const off = d => onLeave(d.date) && !d.slots.some(x => x.booked);
   if (!days.length) return alert('No schedule this month yet.');
   try { await document.fonts.load('60px "Abhaya Libre"'); } catch(_) {}
   const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -4238,6 +4263,16 @@ async function bkInstagram(){
   const todayStr = todayISO();
   g.fillStyle = '#141414';
   days.forEach((d, i) => {
+    if (off(d)){
+      if (i && off(days[i-1])) return;
+      let n = 1; while (days[i+n] && off(days[i+n])) n++;
+      const a = new Date(d.date + 'T00:00:00').getDate(), b = new Date(days[i+n-1].date + 'T00:00:00').getDate(), mo = MONTH_NAMES[BK_MONTH.m], span = `${n > 1 ? a + ' – ' + b : a} ${mo}`;
+      const two = n * rowH >= 150, ph = two ? 128 : Math.min(rowH * 0.78, 62), pw = two ? 380 : 520, mid = top + rowH * i + n * rowH / 2, X = W / 2;
+      g.fillStyle = isOwner ? '#E2D8D0' : '#EBE2D8'; g.beginPath(); { const l = X - pw/2, tp = mid - ph/2, rr = two ? 36 : ph/2; g.moveTo(l+rr, tp); g.arcTo(l+pw, tp, l+pw, tp+ph, rr); g.arcTo(l+pw, tp+ph, l, tp+ph, rr); g.arcTo(l, tp+ph, l, tp, rr); g.arcTo(l, tp, l+pw, tp, rr); g.closePath(); } g.fill();
+      g.fillStyle = '#141414'; g.textAlign = 'center';
+      if (two){ g.font = F(42); g.fillText('On leave', X, mid - 4); g.font = F(30); g.fillText(span, X, mid + 38); } else { g.font = F(Math.min(size, 32)); g.fillText(`${span} · On leave`, X, mid + size * 0.3); }
+      return;
+    }
     const y = top + rowH * i + rowH * 0.6;
     g.textAlign = 'center'; g.font = F(size); g.fillText(String(new Date(d.date + 'T00:00:00').getDate()), dateX, y);
     for (let k = 0; k < cols; k++){
@@ -4636,6 +4671,7 @@ document.addEventListener('click', async e => {
     if (data < changes.length) alert(`${changes.length - data} change(s) were skipped (past dates or times that already have a booking).`);
     BK_EDIT = false; BK_PEND.clear(); return renderBkMonth(); }
   const gc = e.target.closest('[data-gcal]'); if (gc) return openGcal(gc.dataset.gcal);
+  if (e.target.id === 'bkLeaveBtn'){ e.target.disabled = true; try { await leaveSheet(); } finally { e.target.disabled = false; } return; }
   if (e.target.id === 'bkIgBtn'){ e.target.disabled = true; try { await bkInstagram(); } finally { e.target.disabled = false; } return; }
   const sx = e.target.closest('[data-bksess]');
   if (sx){ const d = BK_MDATA.find(x => x.date === sx.dataset.bksess); const cfg = BOOK_CFG || {}, a = document.getElementById('bkSchArtist').value;
