@@ -4567,7 +4567,7 @@ function bkToggle(date, time, open, pre){
     const p = { p_client: SEL.id, p_artist: svcArtist, p_date: date, p_time: time, p_services: svcList().filter(x => SVC[x.key]).map(x => x.per_nail ? x.key + '*' + SVC[x.key] : x.key), p_note: ov.querySelector('#bkNoteX').value.trim() || null, p_force: false };
     let r = await sb.rpc('ngd_team_book', p);
     if (r.error && /CONFLICT:/.test(r.error.message)){ const why = r.error.message.split('CONFLICT:')[1];
-      if (/taken|held/.test(why) && !curSlot.client_id && !confirm(why === 'held' ? trL('Klien lain sedang booking jam ini di website. Tetap simpan?', 'Another client is booking this time on the website. Save anyway?') : trL('Jam ini sudah ada booking. Tetap simpan?', 'This time already has a booking. Save anyway?'))) return back(trL('Belum disimpan.', 'Not saved.'));
+      if (/taken|held/.test(why) && !confirm(why === 'held' ? trL('Klien lain sedang booking jam ini di website. Tetap simpan?', 'Another client is booking this time on the website. Save anyway?') : trL('Jam ini sudah ada booking. Tetap simpan?', 'This time already has a booking. Save anyway?'))) return back(trL('Belum disimpan.', 'Not saved.'));
       r = await sb.rpc('ngd_team_book', { ...p, p_force: true }); }
     if (r.error) return back(r.error.message);
     const bad = [], chk = (x, l) => { if (x.error) bad.push(l + ': ' + x.error.message); };
@@ -4598,7 +4598,7 @@ function bkToggle(date, time, open, pre){
     const linked = !open && trAsk && isOwnerOrAdmin && TRW.size > 0; // training with someone: closes both schedules in one go
     const error = linked ? await saveTr([SEL.type !== 'none' ? SEL.label : '', ov.querySelector('#bkNoteX').value.trim()].filter(Boolean).join(' · '))
       : (await sb.rpc('ngd_set_slot', { p_artist: artist, p_date: date, p_time: time, p_open: open, p_label: label, p_client: clientId })).error;
-    if (error){ btn.disabled = false; btn.textContent = open ? 'Open' : 'Close'; return alert(error.message); }
+    if (error){ btn.disabled = false; btn.textContent = open ? 'Open' : 'Close'; alert(error.message); renderBkMonth(); return; }
     if (!open && LEAVE !== time && !clientId && SEL.type !== 'text'){ const rl = await sb.rpc('ngd_set_slot_until', { p_artist: artist, p_date: date, p_time: time, p_until: LEAVE }); if (rl.error) alert(rl.error.message); }
     if (!open && !linked && SEL && SEL.type === 'client' && SEL.person){ const rp = await sb.rpc('ngd_set_slot_person', { p_artist: artist, p_date: date, p_time: time, p_person: SEL.person }); if (rp.error) alert(rp.error.message); }
     // the other time(s) in the same session only point to the time you tapped — the client stays on that one
