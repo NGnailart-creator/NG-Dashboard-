@@ -2876,7 +2876,7 @@ function openTreatmentForm(clientId, editT){
 
 // ---------- COLORS page ----------
 const COLOR_BUCKET = 'ngd-colors';
-const colorUrl = path => sb.storage.from(COLOR_BUCKET).getPublicUrl(path).data.publicUrl;
+const colorUrl = path => /^https:/.test(path || '') ? path : sb.storage.from(COLOR_BUCKET).getPublicUrl(path).data.publicUrl;
 pages.insertAdjacentHTML('beforeend', `
 <div class="pagesec section-hidden" id="page-colors">
   <div class="card">
@@ -3666,7 +3666,7 @@ document.getElementById('topnav').addEventListener('click', e => { const b = e.t
 
 
 // ---------- TRENDS (posts for the client website: photo, short caption, recommendation) ----------
-const TREND_RECS = [['overlay','Overlay'],['real','Real nails'],['extension','Extension'],['press_on','Press on']];
+const TREND_RECS = [['overlay','Overlay'],['real','Real nails'],['extension','Extension'],['ext_std','Standard extension'],['ext_prem','Premium extension'],['press_on','Press on']];
 let TR_AI = false, TRENDS = [], TR_FILE = null, TR_REC = new Set(), TR_ART = new Set();
 pages.insertAdjacentHTML('beforeend', `
 <div class="pagesec section-hidden" id="page-trends">
@@ -3744,7 +3744,7 @@ document.addEventListener('click', async e => {
   const dl = e.target.closest('[data-trdel]'); if (dl){
     const t = TRENDS.find(x => x.id === dl.dataset.trdel); if (!t || !confirm('Delete this trend post? Clients who saved it will no longer see it.')) return;
     const { error } = await sb.from('ngd_trends').delete().eq('id', t.id); if (error) return alert(error.message);
-    await sb.storage.from(COLOR_BUCKET).remove([t.photo]); loadTrends(); }
+    if (!/^https:/.test(t.photo || '')) await sb.storage.from(COLOR_BUCKET).remove([t.photo]); loadTrends(); }
 });
 document.getElementById('topnav').addEventListener('click', e => { const b = e.target.closest('.navbtn'); if (b && b.dataset.key === 'trends') loadTrends(); });
 
