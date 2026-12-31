@@ -1369,6 +1369,11 @@ function canEditPrices(who){
   return who !== 'owner' && who === currentUser.name.toLowerCase();
 }
 const PRICE_OPEN = new Set();
+// Price items with their own EN/ID wording. Saved names stay the same; only the display changes.
+const ITEM_TX = { 'Studio Application (press-on nails application)': 'Pasang di Studio (pemasangan press-on nails)', 'Tools Upgrade (press-on nails)': 'Upgrade Tools (press-on nails)' };
+const itemTx = l => currentLang === 'id' && ITEM_TX[l] || l;
+// Applying press-ons in the studio is a treatment, so it doesn't take the press-on order cost again.
+const itemKind = h => /^studio application/i.test(h.label) ? 'Studio Application' : h.sec;
 function renderPriceSheet(who){
   const p = PRICING[who], can = canEditPrices(who);
   document.getElementById('priceSheet').innerHTML = `
@@ -1384,7 +1389,7 @@ function renderPriceSheet(who){
           ${open ? `<div style="padding:0 14px 12px;">
             ${sec.items.map(it => `
               <div class="row" style="justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--hairline);">
-                <span style="font-size:12px; flex:1;">${esc(it.label)}</span>
+                <span style="font-size:12px; flex:1;">${esc(itemTx(it.label))}</span>
                 <input data-priceid="${it.id}" value="${esc(it.price)}" ${can ? '' : 'readonly'} style="width:104px; text-align:right; font-size:12px; padding:5px 7px;" />
                 ${can ? `<span class="tap" data-pricedel="${it.id}" title="Remove" style="cursor:pointer; color:var(--muted); font-size:12px;">✕</span>` : ''}
               </div>`).join('')}
@@ -1734,7 +1739,7 @@ function applyLang(){
   });
   document.getElementById('langToggle').textContent = currentLang==='en' ? '🌐 EN → ID' : '🌐 ID → EN';
 }
-document.getElementById('langToggle').onclick = () => { currentLang = currentLang==='en'?'id':'en'; applyLang(); };
+document.getElementById('langToggle').onclick = () => { currentLang = currentLang==='en'?'id':'en'; applyLang(); const pw = document.querySelector('[data-pricewho].active'); if (pw && document.getElementById('priceSheet')) renderPriceSheet(pw.dataset.pricewho); };
 applyLang();
 
 // ================== PHASE 2: client accounts, treatments, coupons, messages, feedback, colors, website, activity ==================
@@ -2253,7 +2258,7 @@ function openTreatmentForm(clientId, editT){
     ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(20,20,20,.35); display:flex; align-items:flex-end; justify-content:center;';
     const draw = (q) => {
       q = (q||'').toLowerCase().trim();
-      const match = it => !q || it.label.toLowerCase().includes(q) || it.sec.toLowerCase().includes(q);
+      const match = it => !q || it.label.toLowerCase().includes(q) || itemTx(it.label).toLowerCase().includes(q) || it.sec.toLowerCase().includes(q);
       const groups = [];
       if (past.length && !q) groups.push({ name: 'Pernah dipesan klien ini', items: past.map(l => { for (const sc of secs) { const it = sc.items.find(i => i.label.replace(' ★FAV','') === l); if (it) return { label: l, price: it.price, sec: sc.name }; } return { label: l, price: '', sec: '' }; }) });
       secs.forEach(sc => groups.push({ name: sc.name, items: sc.items.map(it => ({ label: it.label.replace(' ★FAV',''), price: it.price, sec: sc.name })) }));
@@ -2263,7 +2268,7 @@ function openTreatmentForm(clientId, editT){
           <button data-pkg="${esc(g.name)}" style="width:100%; display:flex; align-items:center; gap:8px; padding:13px 14px; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;">
             <span style="flex:1; font-weight:600; font-size:13px;">${esc(g.name)}</span><span style="font-size:10.5px; color:var(--muted);">${items.length}</span><span style="display:inline-block; transform:rotate(${isOpen?90:0}deg); transition:transform .2s;">›</span></button>
           ${isOpen ? items.map(it => `<button data-pki="${esc(it.label)}" data-pkp="${esc(it.price)}" style="width:100%; display:flex; align-items:center; gap:10px; padding:12px 14px; border:0; border-top:1px solid var(--hairline); background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;">
-            <span style="flex:1; font-size:13px; line-height:1.35;">${esc(it.label)}</span><span style="font-size:11.5px; background:var(--tint); border-radius:999px; padding:4px 10px; white-space:nowrap;">${esc(it.price || '—')}</span><span style="font-size:16px; color:var(--muted);">＋</span></button>`).join('') : ''}
+            <span style="flex:1; font-size:13px; line-height:1.35;">${esc(itemTx(it.label))}</span><span style="font-size:11.5px; background:var(--tint); border-radius:999px; padding:4px 10px; white-space:nowrap;">${esc(it.price || '—')}</span><span style="font-size:16px; color:var(--muted);">＋</span></button>`).join('') : ''}
         </div>`; }).join('') || '<div style="font-size:12px; color:var(--muted); padding:16px 4px;">Nothing found.</div>';
     };
     ov.innerHTML = `<div style="background:var(--bg,#FFF7EF); width:100%; max-width:520px; max-height:86vh; border-radius:22px 22px 0 0; display:flex; flex-direction:column; box-shadow:0 -10px 30px rgba(0,0,0,.12);">
@@ -2664,7 +2669,7 @@ function openTreatmentForm(clientId, editT){
       if (on && /overlay/i.test(c.label) && c.step === 'base' && s.mode === 'full') inner += `<div style="margin:0 8px 10px; border-top:1px solid #333; padding-top:8px;"><div style="font-size:11px; color:#cfc6bd;">Ada extension di beberapa jari? (bayar selisih)</div><div style="display:flex; align-items:center; justify-content:space-between; padding-top:6px;"><button data-st="ext" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Fewer">−</button><span style="font-size:12px; font-weight:600;">${s.ext ? s.ext + ' extension' : 'Tidak ada'}</span><button data-st="ext" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div></div>`;
       return `<div style="border-radius:16px; overflow:hidden; ${on ? 'background:#111; color:#FFF7EF;' : 'background:#fff; color:#111; border:1px solid var(--hairline);'} ${inner ? 'grid-column:1 / -1;' : ''}">
         <button data-st="toggle" data-k="${c.id}" style="display:block; width:100%; min-height:72px; text-align:left; padding:13px 12px; border:0; background:transparent; color:inherit; font:inherit; cursor:pointer;">
-          <span style="display:block; font-size:13px; font-weight:600; line-height:1.3;">${esc(c.label)}</span><span style="display:block; font-size:11.5px; margin-top:5px; opacity:.75;">${esc(pt)}${on ? ' ✓' : ''}</span>${on ? '<span style="display:block; font-size:10px; margin-top:5px; opacity:.55;">Tap lagi untuk hapus</span>' : ''}</button>${inner}</div>`;
+          <span style="display:block; font-size:13px; font-weight:600; line-height:1.3;">${esc(itemTx(c.label))}</span><span style="display:block; font-size:11.5px; margin-top:5px; opacity:.75;">${esc(pt)}${on ? ' ✓' : ''}</span>${on ? '<span style="display:block; font-size:10px; margin-top:5px; opacity:.55;">Tap lagi untuk hapus</span>' : ''}</button>${inner}</div>`;
     };
     const drawPills = () => { $('stPills').innerHTML = STEPS.map((s, i) => `<button data-stgo="${i + 1}" style="flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; height:32px; border-radius:999px; font-size:10.5px; font-weight:600; padding:0 2px; white-space:nowrap; cursor:pointer; ${ST.step === i + 1 ? 'background:#111; color:#FFF7EF; border:1px solid #111;' : i + 1 < ST.step ? 'background:var(--tint); color:#111; border:1px solid var(--tint);' : 'background:transparent; color:var(--muted); border:1px solid var(--hairline);'}">${s[1]}</button>`).join(''); };
     const drawTicker = () => {
@@ -2678,7 +2683,7 @@ function openTreatmentForm(clientId, editT){
     const drawPaySummary = () => {
       const ls = lines(); let sub = 0; ls.forEach(l => sub += l.qty * l.unit);
       const row = (a, b, c, strong) => `<div style="display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid var(--hairline);"><div><div style="font-size:13px; ${strong ? 'font-weight:600;' : ''}">${a}</div>${b ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">${b}</div>` : ''}</div><div style="font-size:13px; white-space:nowrap; ${strong ? 'font-weight:600;' : ''}">${c}</div></div>`;
-      $('stSum').innerHTML = (ls.length ? ls.map(l => row(esc(l.label), l.qty > 1 ? l.qty + ' × ' + R(l.unit) : '', l.qty * l.unit ? R(l.qty * l.unit) : 'Free', true)).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">Belum ada item. Kembali ke Remove / Base.</div>')
+      $('stSum').innerHTML = (ls.length ? ls.map(l => row(esc(itemTx(l.label)), l.qty > 1 ? l.qty + ' × ' + R(l.unit) : '', l.qty * l.unit ? R(l.qty * l.unit) : 'Free', true)).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">Belum ada item. Kembali ke Remove / Base.</div>')
         + row('Subtotal', '', R(sub))
         + (+$('tfDisc').value ? row(esc($('tfDiscLabel').value || 'Discount'), 'Diskon', '− ' + R(+$('tfDisc').value)) : '')
         + (+$('tfVAmt').value ? row(esc($('tfVLabel').value || 'Voucher'), 'Ditanggung studio', '− ' + R(+$('tfVAmt').value)) : '');
@@ -2813,7 +2818,7 @@ function openTreatmentForm(clientId, editT){
     if (editT){
       const items = [...rows.querySelectorAll('.tfRow')].map(r => {
         const label = r.querySelector('.tfLabel').value.trim(), hit = (window._tfSheet||[]).find(x => x.label === label);
-        return { label, qty: +r.querySelector('.tfQty').value||1, unit_price: +r.querySelector('.tfUnit').value||0, kind: hit ? hit.sec : (r.dataset.kind || 'Other') };
+        return { label, qty: +r.querySelector('.tfQty').value||1, unit_price: +r.querySelector('.tfUnit').value||0, kind: hit ? itemKind(hit) : (r.dataset.kind || 'Other') };
       }).filter(i => i.label);
       if (!items.length) return alert('Add at least one item.');
       const artist = people.find(p => p.name === document.getElementById('tfArtist').value);
@@ -2841,7 +2846,7 @@ function openTreatmentForm(clientId, editT){
     const items = [...rows.querySelectorAll('.tfRow')].map(r => {
       const label = r.querySelector('.tfLabel').value.trim(), qty = +r.querySelector('.tfQty').value||1, unit = +r.querySelector('.tfUnit').value||0;
       const hit = (window._tfSheet||[]).find(s => s.label === label);
-      return { label, qty, unit_price: unit, amount: qty*unit, kind: hit ? hit.sec : (r.dataset.kind || 'Other') };
+      return { label, qty, unit_price: unit, amount: qty*unit, kind: hit ? itemKind(hit) : (r.dataset.kind || 'Other') };
     }).filter(i => i.label);
     if (!items.length) return alert('Add at least one item.');
     const artistName = document.getElementById('tfArtist').value;
@@ -4199,7 +4204,7 @@ function bookAddFormHtml(){
     <div class="row" style="gap:6px;"><input id="bkfDate" type="date" value="${todayISO()}" style="flex:1.2;" /><input id="bkfTime" type="time" step="900" value="08:00" style="flex:1;" /></div>
     <div style="font-size:10.5px; color:var(--muted);">Services · duration is added up automatically</div>
     ${[['base','Treatment'],['removal','Removal'],['design','Design']].map(([g, gl]) => { const list = svcs.filter(s => (s.group||'base') === g); if (!list.length) return '';
-      return `<div><div style="font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:2px 0 4px;">${gl}</div><div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">${list.map(s => `<label style="font-size:10.5px; line-height:1.25; padding:6px 7px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:5px; align-items:flex-start;"><input type="checkbox" class="bkfSvc" value="${s.key}" style="width:auto; margin:1px 0 0;"><span>${esc(s.en)}<span style="color:var(--muted);"> · ${s.min[tier]}m</span>${s.per_nail ? `<br><span style="color:var(--muted);">Nails</span> <input type="number" class="bkfNails" data-key="${s.key}" min="1" max="10" value="1" style="width:52px; padding:3px 6px; font-size:11px; display:inline-block;">` : ''}</span></label>`).join('')}</div></div>`; }).join('')}
+      return `<div><div style="font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:2px 0 4px;">${gl}</div><div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">${list.map(s => `<label style="font-size:10.5px; line-height:1.25; padding:6px 7px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:5px; align-items:flex-start;"><input type="checkbox" class="bkfSvc" value="${s.key}" style="width:auto; margin:1px 0 0;"><span>${esc(trL(s.id, s.en))}<span style="color:var(--muted);"> · ${s.min[tier]}m</span>${s.per_nail ? `<br><span style="color:var(--muted);">Nails</span> <input type="number" class="bkfNails" data-key="${s.key}" min="1" max="10" value="1" style="width:52px; padding:3px 6px; font-size:11px; display:inline-block;">` : ''}</span></label>`).join('')}</div></div>`; }).join('')}
     <div style="font-size:10.5px; color:var(--muted);">DP status</div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
       <label style="font-size:11.5px; font-weight:600; padding:9px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:6px; align-items:center;"><input type="radio" name="bkfDp" value="ig" style="width:auto; margin:0;">DP via IG</label>
@@ -4891,6 +4896,8 @@ var APP_UPDATES = [
     text:'New in Knowledge: "How the dashboard works".' },
   { id:'2026-12-17-repair', date:'2026-12-17', page:'calendar', title:'Nail repair is now per nail',
     text:'Nail repair is now per nail. Check your time for ONE nail in Evaluasi → "Cek / ubah durasi treatment saya".' },
+  { id:'2026-12-31-pressapp', date:'2026-12-31', page:'calendar', title:'Fida: press-on add-ons', title_id:'Fida: tambahan press-on',
+    text:'Studio Application +75K (1.5 hrs, incl. manicure). Tools Upgrade +20K.', text_id:'Pasang di Studio +75K (1,5 jam, termasuk manicure). Upgrade Tools +20K.' },
 ];
 var UNSEEN = { seen:{}, upd:{}, upd1:{}, chitchat:0, knowledge:0 }, VISIT_SINCE = {}, UPD_SHOWN = {}, SEEN_READY = false, UPD_COUNTED = {};
 function seenTag(page, created, updated, note){
@@ -4929,7 +4936,7 @@ function showUpdNotes(k){
   if (!items.length) return;
   page.insertAdjacentHTML('afterbegin', `<div class="card updnote" style="border:1px solid #B0566A;">
     <div class="eyebrow" style="color:#B0566A;">✦ New in the dashboard</div>
-    ${items.map(u => `<div style="margin-top:6px;"><b style="font-size:13px;">${esc(u.title)}</b><div style="font-size:12px; line-height:1.5; margin-top:2px;">${esc(u.text)}</div></div>`).join('')}
+    ${items.map(u => `<div style="margin-top:6px;"><b style="font-size:13px;">${esc(trL(u.title_id || u.title, u.title))}</b><div style="font-size:12px; line-height:1.5; margin-top:2px;">${esc(trL(u.text_id || u.text, u.text))}</div></div>`).join('')}
     <div style="font-size:10px; color:var(--muted); margin-top:8px;"></div></div>`);
   UPD_SHOWN[k] = items;
 }
