@@ -89,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261230220735';
+(function(){ var B='20261231100642';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -2550,6 +2550,7 @@ function openTreatmentForm(clientId, editT){
       if (data.status === 'active' && !expired){
         window._cpnKind = data.kind;
         if (data.kind === 'vip_friend') info.innerHTML += '<br>Friend code: only for this client\'s first visit.';
+        if (data.kind === 'family') info.innerHTML += '<br>Family VIP: dipakai setiap kunjungan, tidak habis. Ditanggung studio.';
         const vl = document.getElementById('tfVLabel'), va = document.getElementById('tfVAmt'), v = String(data.value_text || '');
         vl.value = (data.title_en || 'Voucher').replace(/^Pick a gift:\s*/i, '').replace(/\.$/, '');
         const pct = /(\d+(?:[.,]\d+)?)\s*%/.exec(v), rp = /rp\s*([\d.]+)/i.exec(v), nails = /\((\d+)\s*nails?\)/i.exec(v);
@@ -2696,7 +2697,7 @@ function openTreatmentForm(clientId, editT){
       ST.coupons = (data || []).filter(k => k.kind !== 'vip_friend' && (!k.expires_on || k.expires_on >= todayISO()));
       drawCouponList();
       // first-web-bookings 10% (studio pays): use it automatically
-      const wp = ST.coupons.find(k => k.kind === 'web_promo') || ST.coupons.find(k => k.kind === 'referral'), inp = $('tfCoupon');
+      const wp = ST.coupons.find(k => k.kind === 'family') || ST.coupons.find(k => k.kind === 'web_promo') || ST.coupons.find(k => k.kind === 'referral'), inp = $('tfCoupon');
       if (wp && !inp.value.trim() && ST.autoWeb !== cid) { ST.autoWeb = cid; inp.value = wp.code; inp.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => { drawCouponList(); drawTicker(); }, 800); }
     };
     const drawCouponList = () => {
