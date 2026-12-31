@@ -89,7 +89,7 @@
 .pbub b{font-weight:600;}
 </style>
 <script>
-(function(){ var B='20261231100642';
+(function(){ var B='20261231101653';
  function check(){ try{ fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
   var m=t.match(/var B='(\d{14})'/); if(!m||m[1]===B)return; var k='ngdReloaded-'+m[1]; if(sessionStorage.getItem(k))return;
   if(document.getElementById('treatForm')&&document.getElementById('treatForm').offsetParent) return; sessionStorage.setItem(k,'1'); location.reload(); }).catch(function(){}); }catch(e){} }
@@ -371,7 +371,7 @@ function mapClientRow(r){
   return { id:r.id, name:r.name, callName:r.call_name||'', honor:r.honorific||'Ci', birthday:r.birthday||'—', visits:r.visits||0, last:r.last_visit||'—', artist:r.artist||'—',
     pref:r.pref||[], rating:r.rating||5, note:r.note||'',
     sharedNote:r.shared_note || '', username:r.username||'', hasLogin:!!r.user_id, mustSetPin:!!r.must_set_pin, clientNote:r.client_note||'', birthdayRaw:r.birthday||'',
-    sensitivity:r.sensitivity||'', clientAllergy:r.client_allergy||'', achievements:r.achievements||{}, vipSince:r.vip_since||null, achReq:r.ach_requests||{}, photo:(() => { const st = r.team_staff_id && people.find(x => x.id === r.team_staff_id); return st && st.photo ? 'team:' + st.photo : (r.photo_path||null); })(), teamStaffId:r.team_staff_id||null, savedRewards:r.saved_rewards||[], phone:r.phone||'', instagram:r.instagram||'', area:r.area||'', referral:r.referral||'', referralDetail:r.referral_detail||'', firstVisit:r.first_visit||'' };
+    sensitivity:r.sensitivity||'', clientAllergy:r.client_allergy||'', achievements:r.achievements||{}, vipSince:r.vip_since||null, familySince:r.family_since||null, achReq:r.ach_requests||{}, photo:(() => { const st = r.team_staff_id && people.find(x => x.id === r.team_staff_id); return st && st.photo ? 'team:' + st.photo : (r.photo_path||null); })(), teamStaffId:r.team_staff_id||null, savedRewards:r.saved_rewards||[], phone:r.phone||'', instagram:r.instagram||'', area:r.area||'', referral:r.referral||'', referralDetail:r.referral_detail||'', firstVisit:r.first_visit||'' };
 }
 let CLIENT_PHOTO_URLS = {};
 // Client photos are kept on this phone (Cache Storage): each photo is downloaded from the server only once.
@@ -1813,7 +1813,8 @@ function clientExtrasHtml(c){
     growth: ['🌱', 'Growth', `    <div data-info style="font-size:11px; color:var(--muted); margin-bottom:6px;">🌱 Support our growth — tick what this client has done (shows on their page)</div>
     <div style="display:grid; gap:4px; margin-bottom:10px;">${ACH_LIST.map(([k,l]) => `<label class="row" style="gap:8px; font-size:12px; align-items:flex-start;"><input type="checkbox" style="width:auto; margin-top:2px;" data-ach="${c.id}" data-key="${k}" ${c.achievements[k] ? 'checked' : ''}/> <span>${l}${c.achievements[k] ? ` <span style="color:var(--muted); font-size:10px;">(${esc(c.achievements[k])})</span>` : ''}${!c.achievements[k] && c.achReq && c.achReq[k] ? `<br><span style="font-size:10.5px; color:#8A2D1F;">✋ Client asked for this tick${c.achReq[k].note ? ': “' + esc(c.achReq[k].note) + '”' : ''}</span>` : ''}</span></label>`).join('')}</div>
     <button class="btn-primary tap" data-achsave="${c.id}" disabled style="width:100%; opacity:.6;">Saved ✓</button>
-    ${isOwner ? `<div style="border-top:1px solid var(--hairline); margin-top:16px; padding-top:14px;"><div class="row" style="justify-content:space-between; align-items:center; gap:10px;"><span><b style="font-weight:600; font-size:13px;">VIP</b><span style="display:block; font-size:11px; color:var(--muted); margin-top:2px;">${c.vipSince ? trL('Sejak ', 'Since ') + esc(c.vipSince) : trL('Otomatis: 6 centang + 10 kunjungan', 'Automatic: 6 ticks + 10 visits')}</span></span><button class="${c.vipSince ? 'btn-ghost' : 'btn-primary'} tap" data-setvip="${c.id}" style="min-height:44px; padding:0 16px; font-size:12px;">${c.vipSince ? trL('Batalkan VIP', 'Remove VIP') : trL('Jadikan VIP', 'Make VIP')}</button></div></div>` : ''}
+    ${isOwner ? `<div style="border-top:1px solid var(--hairline); margin-top:16px; padding-top:14px;"><div class="row" style="justify-content:space-between; align-items:center; gap:10px;"><span><b style="font-weight:600; font-size:13px;">VIP</b><span style="display:block; font-size:11px; color:var(--muted); margin-top:2px;">${c.vipSince ? trL('Sejak ', 'Since ') + esc(c.vipSince) : trL('Otomatis: 6 centang + 10 kunjungan', 'Automatic: 6 ticks + 10 visits')}</span></span><button class="${c.vipSince ? 'btn-ghost' : 'btn-primary'} tap" data-setvip="${c.id}" style="min-height:44px; padding:0 16px; font-size:12px;">${c.vipSince ? trL('Batalkan VIP', 'Remove VIP') : trL('Jadikan VIP', 'Make VIP')}</button></div>
+      <div class="row" style="justify-content:space-between; align-items:center; gap:10px; margin-top:12px;"><span><b style="font-weight:600; font-size:13px;">Family VIP</b><span style="display:block; font-size:11px; color:var(--muted); margin-top:2px;">${c.familySince ? trL('Diskon 10% setiap kunjungan · sejak ', '10% off every visit · since ') + esc(c.familySince) : trL('Diskon 10% setiap kunjungan, ditanggung studio', '10% off every visit, paid by the studio')}</span></span><button class="${c.familySince ? 'btn-ghost' : 'btn-primary'} tap" data-setfam="${c.id}" style="min-height:44px; padding:0 16px; font-size:12px;">${c.familySince ? trL('Batalkan', 'Remove') : trL('Jadikan Family VIP', 'Make Family VIP')}</button></div></div>` : ''}
 `, achDone + '/' + ACH_LIST.length],
     account: ['👤', 'Account', `    <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">👤 Client website account</div>
     ${c.hasLogin ? `
@@ -4855,6 +4856,11 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-setvip]'); if (!b || !isOwner) return; const c = clients.find(x => x.id === b.dataset.setvip); if (!c) return; const on = !c.vipSince;
   if (!confirm(on ? trL(`Jadikan ${c.name} VIP? Dia langsung dapat voucher, pop-up, dan surat.`, `Make ${c.name} VIP? She gets her vouchers, a pop-up and a letter right away.`) : trL(`Batalkan VIP ${c.name}? Voucher VIP yang belum dipakai ikut hangus. Dia tidak dikabari.`, `Remove ${c.name}'s VIP? Unused VIP vouchers are cancelled. She is not told.`))) return;
   b.disabled = true; const r = await sb.rpc('ngd_set_vip', { p_client: c.id, p_on: on }); if (r.error){ b.disabled = false; return alert(r.error.message); } await reloadClients();
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-setfam]'); if (!b || !isOwner) return; const c = clients.find(x => x.id === b.dataset.setfam); if (!c) return; const on = !c.familySince;
+  if (!confirm(on ? trL(`Jadikan ${c.name} Family VIP? Diskon 10% otomatis di setiap treatment, ditanggung studio.`, `Make ${c.name} Family VIP? 10% off every treatment, paid by the studio.`) : trL(`Batalkan Family VIP ${c.name}?`, `Remove ${c.name}'s Family VIP?`))) return;
+  b.disabled = true; const r = await sb.rpc('ngd_set_family_vip', { p_client: c.id, p_on: on }); if (r.error){ b.disabled = false; return alert(r.error.message); } await reloadClients();
 });
 // ---- Referral codes (owner): this month's cost, who brings friends, set a level
 let RFD = null; const RFO = new Set();
