@@ -3195,6 +3195,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         <input type="month" id="finMonth" style="width:auto; padding:5px 8px; font-size:12px;"></div>
       <div id="finTop" style="margin-top:12px;"></div></div>
     <div class="card"><div class="eyebrow">${FIN_ALL ? 'Per nail artist' : 'My numbers'}</div><div id="finArtists" style="margin-top:6px;"></div></div>
+    <div id="finAdmin"></div><div id="finYear"></div>
     <div class="card"><div class="eyebrow">Top services</div><div id="finSvc" style="margin-top:6px;"></div></div>
     ${isOwner ? `<div class="card"><div class="eyebrow">Only you can change this</div><div class="title" style="font-size:15px;">Commission</div>
       <div data-info style="font-size:11px; color:var(--muted); margin-top:4px;">Pay = (price − studio costs %) × rate. Loyalty & manual discounts: nail artist (except free base at stamp 10). Birthday, gifts, vouchers: studio. Tips: 100% nail artist. New rates start from the chosen month.</div>
@@ -3284,7 +3285,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     const [f, t] = finRange();
     const [a, b] = await Promise.all([sb.rpc('ngd_finance_summary', { p_from: f, p_to: t }), isOwner ? sb.from('ngd_commission_rates').select('staff_id, rate, valid_from, cost_pct, press_on_cost').order('valid_from') : Promise.resolve({ data: [] })]);
     if (a.error) { document.getElementById('finTop').innerHTML = `<div style="font-size:12px; color:#B0566A;">${esc(a.error.message)}</div>`; return; }
-    FIN = a.data; FIN_RATES = b.data || []; finRender();
+    FIN = a.data; FIN_RATES = b.data || []; finRender(); apLoad(); pyLoad();
   };
   // ---- per nail artist report: every client, treatment, discount and cancel of the month (RPC ngd_finance_detail) + PDF / Excel
   let FD = null, FD_F = 'all';
@@ -3552,12 +3553,18 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   }
   // owner: ask the transfer amount before each summary picture; the difference with the fee is the bonus (remembered for that month)
   function fdAsk(){
-    const cur = FD, s = fdSum(), fee = Math.round(s.fee), ov = document.createElement('div'); ov.id = 'fdAsk';
+    const cur = FD, s = fdSum();
+    payAsk({ name: cur.data.artist.name, fee: s.fee, bonus: s.bonus, save: async (b, ok) => {
+      if (b !== (+cur.data.bonus || 0)) { const { error } = await sb.rpc('ngd_set_bonus', { p_staff: cur.id, p_month: cur.ym + '-01', p_amount: b }); if (error) throw error; cur.data.bonus = b; }
+      if (FD !== cur) return; await fdDownload('card', ok); if (FD === cur) fdDraw(); pyLoad(); } });
+  }
+  function payAsk(o){
+    const fee = Math.round(o.fee), ov = document.createElement('div'); ov.id = 'fdAsk';
     ov.style.cssText = 'position:fixed; inset:0; z-index:9700; background:rgba(17,17,17,.42); display:flex; align-items:center; justify-content:center; padding:18px;';
     ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:#fff; width:100%; max-width:360px; border-radius:22px; padding:20px 18px;">
       <div class="row" style="justify-content:space-between; align-items:center;"><div style="font-size:16px; font-weight:600;">${fdL('Mau total transfer berapa?','How much will you transfer?')}</div><button class="tap" data-x aria-label="${fdL('Tutup','Close')}" style="border:0; background:none; font-size:17px; color:var(--text); padding:6px;">✕</button></div>
-      <div style="font-size:12px; color:var(--muted); margin-top:4px;">Fee ${esc(cur.data.artist.name)}: Rp ${rupiah(fee)}</div>
-      <input id="fdTf" type="text" inputmode="numeric" autocomplete="off" aria-label="${fdL('Total transfer','Total transfer')}" value="${s.bonus ? rupiah(s.total[1]) : ''}" placeholder="${rupiah(fee)}" style="width:100%; margin-top:12px; font-size:20px; font-weight:600;">
+      <div style="font-size:12px; color:var(--muted); margin-top:4px;">Fee ${esc(o.name)}: Rp ${rupiah(fee)}</div>
+      <input id="fdTf" type="text" inputmode="numeric" autocomplete="off" aria-label="${fdL('Total transfer','Total transfer')}" value="${o.bonus ? rupiah(fee + o.bonus) : ''}" placeholder="${rupiah(fee)}" style="width:100%; margin-top:12px; font-size:20px; font-weight:600;">
       <div id="fdTfB" aria-live="polite" style="font-size:12.5px; margin-top:8px; min-height:18px;"></div>
       <button class="btn-primary tap" data-ok style="width:100%; margin-top:12px; padding:13px;">${fdL('Simpan foto','Save picture')}</button></div>`;
     document.body.appendChild(ov);
@@ -3568,10 +3575,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     ov.addEventListener('click', async e => {
       if (e.target === ov || e.target.closest('[data-x]')) return ov.remove();
       if (!e.target.closest('[data-ok]') || ok.disabled) return;
-      const b = Math.max(0, val() - fee);
-      if (b !== (+cur.data.bonus || 0)) { ok.disabled = true; const { error } = await sb.rpc('ngd_set_bonus', { p_staff: cur.id, p_month: cur.ym + '-01', p_amount: b }); ok.disabled = false; if (error) return alert(error.message); cur.data.bonus = b; }
-      if (FD !== cur) return ov.remove();
-      await fdDownload('card', ok); ov.remove(); if (FD === cur) fdDraw();
+      ok.disabled = true; try { await o.save(Math.max(0, val() - fee), ok); ov.remove(); } catch (err) { ok.disabled = false; alert(err.message || err); }
     });
   }
   // ---- one picture to share: working days, clients, how the pay is counted, who carries which discount
@@ -3603,13 +3607,107 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
     return [new File([blob], `${fdL('Ringkasan','Summary')} ${a.name} ${FD.ym || FD.from.slice(0,4)}.png`, { type:'image/png' })];
   }
+  async function shareFiles(files){
+    if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files })){ try { await navigator.share({ files }); return; } catch(e){ if (e.name === 'AbortError') return; } }
+    for (const f of files){ const l = document.createElement('a'); l.href = URL.createObjectURL(f); l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); await new Promise(r => setTimeout(r, 250)); }
+  }
+  // ---- admin: monthly recap (base + points per deal − cuts), saved per month in ngd_admin_pay
+  let AP = null, AP_N = 0;
+  const apMonth = () => finRange()[0].slice(0, 7), apName = ym => new Date(ym + '-01T00:00:00').toLocaleDateString(fdLoc(), { month:'long', year:'numeric' });
+  async function apLoad(){
+    const el = document.getElementById('finAdmin'); if (!el || !FIN_ALL) return;
+    if (FIN_P === 'year'){ AP_N++; AP = null; el.innerHTML = ''; return; }
+    const n = ++AP_N, { data, error } = await sb.rpc('ngd_admin_pay_get', { p_month: apMonth() + '-01' }); if (n !== AP_N) return;
+    AP = error ? null : data; apDraw();
+  }
+  function apRows(){
+    const r = AP.row; return [[fdL('Fee pokok','Base fee'), r.base],
+      ...r.deals.filter(d => d.list.length).map(d => [`${d.artist} · ${d.list.length} deal × ${d.pt} ${fdL('poin','points')}`, d.list.length * d.pt * r.point_value]),
+      ...r.cuts.map(c => [c.label, -c.amt])];
+  }
+  function apDraw(){
+    const el = document.getElementById('finAdmin'); if (!el) return; if (!AP){ el.innerHTML = ''; return; }
+    const r = AP.row, q = AP.sum, can = isOwner || !(r && r.paid_at), kv = (a, b, c) => `<div class="row" style="justify-content:space-between; gap:12px; padding:3px 0; font-size:12.5px; ${c || ''}"><span>${esc(a)}</span><span style="white-space:nowrap;">${b}</span></div>`;
+    el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between; align-items:baseline;"><div class="title" style="font-size:15px;">${esc(AP.name)}</div><span style="font-size:10.5px; color:var(--muted);">Admin · ${apName(AP.month.slice(0, 7))}</span></div>
+      ${r ? `<div class="row" style="gap:6px; margin:10px 0;">${box(q.deals_n, 'deal')}${box(q.points, fdL('poin','points'))}</div>${apRows().map(k => kv(k[0], fdRp(k[1]), k[1] < 0 ? 'color:#B0566A;' : '')).join('')}
+        ${q.bonus ? kv('Total fee', fdRp(q.fee), 'border-top:1px solid var(--hairline); margin-top:4px; padding-top:6px;') + kv(fdL('Bonus dari owner','Bonus from the owner'), fdRp(q.bonus)) : ''}
+        ${kv(q.bonus ? 'Total transfer' : 'Total fee', fdRp(q.total), 'border-top:1px solid var(--text); margin-top:4px; padding-top:7px; font-weight:600;')}
+        ${r.notes ? `<details style="margin-top:10px; font-size:12.5px;"><summary class="tap" style="cursor:pointer; font-weight:600;">${fdL('Catatan evaluasi','Evaluation notes')}</summary><div style="white-space:pre-line; line-height:1.6; color:var(--muted); margin-top:6px;">${esc(r.notes)}</div></details>` : ''}
+        <button class="btn-primary tap" data-appic style="width:100%; margin-top:14px; padding:12px;">${fdL('Simpan foto ringkasan','Save summary picture')}</button>` : `<div style="font-size:12.5px; color:var(--muted); margin-top:8px;">${fdL('Belum diisi.','Not filled in yet.')}</div>`}
+      ${can ? `<button class="${r ? 'btn-ghost' : 'btn-primary'} tap" data-apedit style="width:100%; margin-top:8px; padding:11px;">${r ? fdL('Ubah','Edit') : fdL('Isi rekap','Fill in the recap')}</button>` : ''}</div>`;
+  }
+  function apEdit(){
+    const r = AP.row, ym = AP.month.slice(0, 7), ov = document.createElement('div'); ov.id = 'apOv';
+    ov.style.cssText = 'position:fixed; inset:0; z-index:9700; background:var(--bg); overflow:auto; padding:16px;';
+    const listOf = a => ((r && r.deals.find(d => d.artist === a)) || {}).list || [], lb = 'font-size:12.5px; font-weight:600; margin:16px 0 6px;';
+    const ptOf = t => ((r && r.deals.find(d => d.artist === t.artist)) || t).pt;
+    const cut = (c = {}) => `<div class="row" data-cut style="gap:6px; margin-top:6px;"><input data-cl placeholder="${fdL('Alasan','Reason')}" value="${esc(c.label || '').replace(/"/g, '&quot;')}" style="flex:1; min-width:0; font-size:16px;"><input data-ca inputmode="numeric" placeholder="Rp" value="${c.amt ? rupiah(c.amt) : ''}" style="width:104px; font-size:16px;"></div>`;
+    ov.innerHTML = `<div style="max-width:480px; margin:0 auto; padding-bottom:30px;"><div class="row" style="justify-content:space-between; align-items:center;"><div class="title">${esc(AP.name)} · ${apName(ym)}</div><button class="tap" data-x aria-label="${fdL('Tutup','Close')}" style="border:0; background:none; font-size:18px; color:var(--text); padding:8px;">✕</button></div>
+      <div class="card" style="margin-top:12px;">
+        ${isOwner ? `<div style="${lb} margin-top:0;">${fdL('Fee pokok','Base fee')}</div><input id="apBase" inputmode="numeric" value="${rupiah(r ? r.base : AP.base)}" style="width:100%; font-size:16px;">` : ''}
+        ${AP.teams.map(t => `<div class="row" style="justify-content:space-between; ${lb}"><span>${esc(t.artist)} · ${ptOf(t)} ${fdL('poin','points')}</span><span data-cnt="${esc(t.artist)}" style="font-weight:400; color:var(--muted);"></span></div><textarea data-deal="${esc(t.artist)}" data-pt="${ptOf(t)}" data-sys="${t.sys}" rows="4" placeholder="${fdL('Satu klien per baris','One client per line')}" style="width:100%; font-size:16px;">${esc(listOf(t.artist).join('\n'))}</textarea>`).join('')}
+        <div style="${lb}">${fdL('Potongan','Cuts')}</div><div id="apCuts">${((r && r.cuts.length ? r.cuts : [{}])).map(cut).join('')}</div><button class="pill tap" data-addcut style="margin-top:8px;">+ ${fdL('Potongan','Cut')}</button>
+        <div style="${lb}">${fdL('Catatan evaluasi','Evaluation notes')}</div><textarea id="apNotes" rows="4" style="width:100%; font-size:16px;">${esc((r && r.notes) || '')}</textarea>
+        <div class="row" style="justify-content:space-between; font-weight:600; font-size:15px; border-top:1px solid var(--text); margin-top:16px; padding-top:10px;"><span>Total fee</span><span id="apTot"></span></div>
+        <button class="btn-primary tap" data-apsave style="width:100%; margin-top:12px; padding:13px;">${fdL('Simpan','Save')}</button></div></div>`;
+    document.body.appendChild(ov);
+    const num = v => +String(v).replace(/\D/g, ''), lines = t => t.value.split('\n').map(x => x.trim()).filter(Boolean);
+    const read = () => ({ base: isOwner ? num(ov.querySelector('#apBase').value) : (r ? r.base : AP.base), notes: ov.querySelector('#apNotes').value,
+      deals: [...ov.querySelectorAll('[data-deal]')].map(t => ({ artist: t.dataset.deal, list: lines(t) })), cuts: [...ov.querySelectorAll('[data-cut]')].map(c => ({ label: c.querySelector('[data-cl]').value.trim(), amt: num(c.querySelector('[data-ca]').value) })).filter(c => c.amt) });
+    const upd = () => { let pt = 0; ov.querySelectorAll('[data-deal]').forEach(t => { const n = lines(t).length; pt += n * t.dataset.pt; [...ov.querySelectorAll('[data-cnt]')].find(c => c.dataset.cnt === t.dataset.deal).textContent = `${n} deal · ${fdL('treatment di sistem','treatments logged')} ${t.dataset.sys}`; });
+      const d = read(); ov.querySelector('#apTot').textContent = fdRp(d.base + pt * (r ? r.point_value : 1000) - d.cuts.reduce((q, c) => q + c.amt, 0)); };
+    ov.addEventListener('input', e => { if (e.target.matches('#apBase,[data-ca]')) { const v = num(e.target.value); e.target.value = v ? rupiah(v) : ''; } upd(); }); upd();
+    ov.addEventListener('click', async e => {
+      if (e.target.closest('[data-x]')) return ov.remove();
+      if (e.target.closest('[data-addcut]')) return ov.querySelector('#apCuts').insertAdjacentHTML('beforeend', cut());
+      const b = e.target.closest('[data-apsave]'); if (!b) return; const d = read();
+      if (d.cuts.some(c => !c.label)) return alert(fdL('Isi alasan potongannya.','Fill in the reason for the cut.'));
+      b.disabled = true; const { error } = await sb.rpc('ngd_admin_pay_save', { p_month: ym + '-01', p: d }); b.disabled = false; if (error) return alert(error.message); ov.remove(); apLoad(); pyLoad();
+    });
+  }
+  async function apCard(){
+    const q = AP.sum, W = 1080, M = 64, R = W - M, ink = '#111111', mute = '#6F6A66', ft = (z, w = 400) => `${w} ${z}px Montserrat, Helvetica, Arial, sans-serif`, rows = apRows();
+    try { await Promise.all([...[400, 500, 600].map(w => document.fonts.load(ft(30, w))), document.fonts.load("500 90px 'Abhaya Libre'")]); } catch(e){}
+    const draw = (g, H) => {
+      let y = 0; const t = (v, x, yy, f, c, al) => { g.font = f; g.fillStyle = c || ink; g.textAlign = al || 'left'; g.fillText(v, x, yy); };
+      const wrap = (v, w, f) => { g.font = f; const out = []; let c = ''; for (const z of v.split(' ')){ const n = c ? c + ' ' + z : z; if (c && g.measureText(n).width > w){ out.push(c); c = z; } else c = n; } return out.concat(c); };
+      const kv = (l, v, z = 30, w = 400, gap = 16) => { const f = ft(z, w); g.font = f; const L = wrap(l, R - M - g.measureText(v).width - 24, f); L.forEach((k, i) => t(k, M, y + z + i * z * 1.35, f)); t(v, R, y + z, f, null, 'right'); y += L.length * z * 1.35 + gap; };
+      const line = () => { g.fillStyle = ink; g.fillRect(M, y + 2, R - M, 3); y += 24; };
+      g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H); g.fillStyle = '#FFF7EF'; g.fillRect(0, 0, W, 270);
+      t('NG NAILART', M, 84, ft(26, 600)); t(apName(AP.month.slice(0, 7)), R, 84, ft(28), mute, 'right'); t(AP.name, M, 204, "500 96px 'Abhaya Libre', Georgia, serif"); y = 310;
+      [[q.deals_n, 'deal'], [q.points, fdL('poin','points')]].forEach((k, i) => { const w = (R - M - 20) / 2, x = M + i * (w + 20); g.fillStyle = '#F6ECE2'; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, 140, 28); else g.rect(x, y, w, 140); g.fill(); t(String(k[0]), x + 28, y + 72, ft(52, 600)); t(k[1], x + 28, y + 112, ft(26), mute); }); y += 196;
+      t(fdL('Hitungan fee','How the fee is counted'), M, y + 30, ft(34, 600)); y += 64;
+      rows.forEach(k => kv(k[0], fdRp(k[1]))); line();
+      if (q.bonus) { kv('Total fee', fdRp(q.fee), 30, 600); kv(fdL('Bonus dari owner','Bonus from the owner'), fdRp(q.bonus)); line(); }
+      kv(q.bonus ? 'Total transfer' : 'Total fee', fdRp(q.total), 44, 600, 36); return y + 20;
+    };
+    const m = document.createElement('canvas'); m.width = W; m.height = 10; const H = Math.ceil(draw(m.getContext('2d'), 10)), cv = document.createElement('canvas'); cv.width = W; cv.height = H; draw(cv.getContext('2d'), H);
+    return [new File([await new Promise(ok => cv.toBlob(ok, 'image/png'))], `${fdL('Ringkasan','Summary')} ${AP.name} ${AP.month.slice(0, 7)}.png`, { type:'image/png' })];
+  }
+  // ---- the year: what each person received per month, with the average
+  let PY = null, PY_Y = new Date().getFullYear(), PY_N = 0;
+  async function pyLoad(){ const n = ++PY_N, { data, error } = await sb.rpc('ngd_pay_year', { p_year: PY_Y }); if (n !== PY_N) return; PY = error ? null : data || []; pyDraw(); }
+  function pyDraw(){
+    const el = document.getElementById('finYear'); if (!el) return; if (!PY){ el.innerHTML = ''; return; }
+    const ys = []; for (let y = 2026; y <= new Date().getFullYear(); y++) ys.push(y);
+    el.innerHTML = `<div class="card"><div class="title" style="font-size:15px;">${fdL('Rekap tahunan','Year recap')}</div><div class="row" style="gap:6px; margin-top:8px; flex-wrap:wrap;">${ys.map(y => `<button class="pill tap${y === PY_Y ? ' active' : ''}" data-pyy="${y}">${y}</button>`).join('')}</div>
+      ${PY.map(p => `<details style="border-top:1px solid var(--hairline); padding:11px 0; margin-top:10px;"><summary class="tap" style="cursor:pointer; list-style:none;"><div class="row" style="justify-content:space-between; align-items:baseline;"><b style="font-size:13.5px; font-weight:600;">${esc(p.name)}</b><b style="font-size:13.5px; font-weight:600;">Rp ${rupiah(p.total)}</b></div><div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted); margin-top:3px;"><span>${fdL('Rata-rata per bulan','Average per month')}</span><span>Rp ${rupiah(p.avg || 0)}</span></div></summary>
+        ${p.months.map(m => `<div class="row" style="justify-content:space-between; font-size:12px; padding:4px 0; margin-top:3px;"><span>${new Date(2026, m.m - 1, 1).toLocaleDateString(fdLoc(), { month:'long' })}${+m.bonus ? ` <span style="color:var(--muted);">· bonus ${rupiah(m.bonus)}</span>` : ''}</span><span>Rp ${rupiah(m.total)}</span></div>`).join('')}</details>`).join('') || `<div style="font-size:12px; color:var(--muted); margin-top:10px;">${fdL('Belum ada.','Nothing yet.')}</div>`}</div>`;
+  }
+  document.addEventListener('click', e => {
+    const y = e.target.closest('[data-pyy]'); if (y){ PY_Y = +y.dataset.pyy; return pyLoad(); }
+    if (e.target.closest('[data-apedit]') && AP) return apEdit();
+    const pc = e.target.closest('[data-appic]'); if (!pc || !AP || !AP.row) return; const cur = AP;
+    const go = async () => shareFiles(await apCard());
+    if (!isOwner) return go().catch(err => alert(err.message || err));
+    payAsk({ name: cur.name, fee: cur.sum.fee, bonus: cur.sum.bonus, save: async b => { const { error } = await sb.rpc('ngd_admin_pay_paid', { p_month: cur.month, p_bonus: b }); if (error) throw error; cur.sum.bonus = b; cur.sum.total = cur.sum.fee + b; if (AP === cur) await go(); apDraw(); pyLoad(); } });
+  });
   async function fdDownload(kind, btn){
     const old = btn.textContent; btn.disabled = true; btn.textContent = fdL('Menyiapkan…','Preparing…');
     const nm = `${fdL('Laporan','Report')} ${FD.data.artist.name} ${FD.ym || FD.from.slice(0,4)}`;
     try {
       const files = kind === 'card' ? await fdCard() : kind === 'pic' ? await fdPics() : [new File([kind === 'pdf' ? await fdPdf() : fdXlsx()], `${nm}.${kind}`, { type: kind === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })];
-      if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files })){ try { await navigator.share({ files }); return; } catch(e){ if (e.name === 'AbortError') return; } }
-      for (const f of files){ const l = document.createElement('a'); l.href = URL.createObjectURL(f); l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); await new Promise(r => setTimeout(r, 250)); }
+      await shareFiles(files);
     } catch(e){ alert(e.message || e); } finally { btn.disabled = false; btn.textContent = old; }
   }
   document.addEventListener('click', e => {
