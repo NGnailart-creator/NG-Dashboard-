@@ -2059,7 +2059,7 @@ function treatmentRowHtml(t){
     <div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600; border-top:1px solid var(--text); margin-top:4px; padding-top:4px;"><span>Total</span><span>Rp ${rupiah(t.total)}</span></div>
     ${t.dp_amount ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>− DP</span><span>Rp ${rupiah(t.dp_amount)}</span></div><div class="row" style="justify-content:space-between; font-size:12.5px; font-weight:600;"><span>Sisa bayar</span><span>Rp ${rupiah(Math.max(0, t.total - t.dp_amount))}</span></div>` : ''}
     ${t.tip ? `<div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);"><span>Tip for ${esc(t.artist_name||'the nail artist')}</span><span>Rp ${rupiah(t.tip)}</span></div>` : ''}
-    ${t.order_type === 'cancel_dp' ? '' : payBoxHtml(t)}
+    ${t.order_type === 'cancel_dp' ? '' : payBoxHtml(t) + omBox(t)}
     ${t.order_type !== 'cancel_dp' && (isOwner || currentUser.role === 'Admin') && (Date.now() - new Date((t.treatment_date || '1970-01-01') + 'T00:00:00').getTime()) <= 3 * 86400000 ? `<div data-tipbox="${t.id}" style="margin-top:6px;"><button class="btn-ghost tap" data-tipopen="${t.id}" style="width:100%; font-size:11px; padding:7px;">＋ ${t.tip ? 'Change tip' : 'Add tip'} for ${esc(t.artist_name||'the nail artist')}</button></div>` : ''}
     ${t.note ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note for client: ${esc(t.note)}</div>` : ''}
     ${(isOwner || currentUser.role === 'Admin') && t.status === 'confirmed' && t.order_type !== 'press_on' && t.order_type !== 'cancel_dp' ? `<button class="btn-primary tap" data-copymsg="${t.id}" style="width:100%; margin-top:8px; font-size:11px; padding:8px;">📋 Copy thank-you message</button>` : ''}
@@ -2070,6 +2070,44 @@ function treatmentRowHtml(t){
   </div>`;
 }
 // Thank-you DM after a treatment (Gisel's wording, 10 Dec 2026)
+// Omakase: optional price check. What the same design would cost item by item (only the team sees it, nothing changes on the bill)
+let OMSIM = {};
+const omTx = (id, en) => currentLang === 'id' ? id : en, omItems = t => (t.items || []).filter(i => /omakase/i.test(i.kind || ''));
+async function omLoad(){ const { data, error } = await sb.from('ngd_omakase_sims').select('treatment_id,items,manual_total'); if (error) return; OMSIM = Object.fromEntries((data || []).map(x => [x.treatment_id, x]));
+  document.querySelectorAll('[data-ombox]').forEach(x => { const t = TREATMENTS.find(q => q.id === x.dataset.ombox); if (t) x.outerHTML = omBox(t); }); }
+function omBox(t){
+  const o = omItems(t); if (!o.length || !(isOwnerOrAdmin || t.artist_id === currentUser.id)) return ''; const m = OMSIM[t.id];
+  return `<div data-ombox="${t.id}" style="margin-top:8px;">${m ? `<button class="tap" data-omopen="${t.id}" style="display:flex; width:100%; justify-content:space-between; gap:10px; border:1px solid var(--hairline); border-radius:12px; background:transparent; padding:9px 11px; font:inherit; font-size:12px; color:inherit; text-align:left;"><span>${omTx('Harga manual', 'Item by item')}</span><b style="font-weight:600; white-space:nowrap;">Rp ${rupiah(m.manual_total)} ›</b></button>` : `<button class="btn-ghost tap" data-omopen="${t.id}" style="width:100%; padding:9px; font-size:11.5px;">+ ${omTx('Hitung harga manual', 'Price it item by item')}</button>`}</div>`;
+}
+const omPrice = p => { const m = /([\d.,]+)(?:\s*[–-]\s*([\d.,]+))?\s*K/i.exec(String(p || '')), f = x => Math.round(parseFloat(x.replace(',', '.')) * 1000); if (!m) { const n = parsePrice(p) || 0; return [n, n]; } return [f(m[1]), m[2] ? f(m[2]) : f(m[1])]; };
+function omCalc({ artist, items, omakase, onSave }){
+  const has = k => (PRICING[k] || { sections: [] }).sections.some(x => /design/i.test(x.name) && !/omakase/i.test(x.name)), key = [priceKeyFor(artist), 'nayla', ...Object.keys(PRICING)].find(k => k && has(k)); // no design prices of her own: use Nayla's
+  const secs = key ? PRICING[key].sections.filter(x => /design|add/i.test(x.name) && !/omakase/i.test(x.name)) : [], left = (items || []).slice(), ov = document.createElement('div'); ov.id = 'omOv';
+  const take = l => { const i = left.findIndex(x => x.label === l); return i < 0 ? null : left.splice(i, 1)[0]; };
+  const btn = 'width:36px; height:36px; border-radius:50%; border:1px solid var(--hairline); background:#fff; color:#111; font-size:17px; line-height:1; flex:none;';
+  const row = (l, lo, hi, v) => `<div class="row omRow" data-l="${esc(l).replace(/"/g, '&quot;')}" style="gap:8px; align-items:center; border-top:1px solid var(--hairline); padding:8px 0;"><div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600; overflow-wrap:anywhere;">${esc(itemTx(l))}</div><label style="display:flex; align-items:center; gap:5px; font-size:11px; color:var(--muted); margin-top:3px;">Rp <input class="omP" inputmode="numeric" value="${rupiah(v ? v.price : lo)}" aria-label="${omTx('Harga', 'Price')}" style="width:78px; padding:5px 7px; font-size:16px;">${hi > lo ? `<span>${rupiah(lo)}–${rupiah(hi)}</span>` : ''}</label></div><button class="tap" data-omq="-1" aria-label="${omTx('Kurang', 'Less')}" style="${btn}">−</button><input class="omQ" inputmode="numeric" value="${v ? v.qty : 0}" aria-label="${omTx('Jumlah', 'Quantity')}" style="width:42px; padding:7px 2px; text-align:center; font-size:16px;"><button class="tap" data-omq="1" aria-label="${omTx('Tambah', 'More')}" style="${btn}">+</button></div>`;
+  const own = v => `<div class="row omOwn" style="gap:6px; margin-top:6px;"><input class="omN" placeholder="${omTx('Lainnya', 'Other')}" value="${esc(v ? v.label : '').replace(/"/g, '&quot;')}" style="flex:1; min-width:0; font-size:16px;"><input class="omP" inputmode="numeric" placeholder="Rp" value="${v ? rupiah(v.price * v.qty) : ''}" style="width:104px; font-size:16px;"></div>`;
+  ov.style.cssText = 'position:fixed; inset:0; z-index:9800; background:var(--bg); display:flex; flex-direction:column;';
+  const list = secs.map(x => `<div class="card"><div style="font-size:13px; font-weight:600; margin-bottom:6px;">${esc(x.name)}</div>${x.items.map(it => { const l = it.label.replace(' ★FAV', ''), [lo, hi] = omPrice(it.price); return row(l, lo, hi, take(l)); }).join('')}</div>`).join('');
+  ov.innerHTML = `<div class="row" style="justify-content:space-between; align-items:center; padding:14px 16px 8px;"><div class="title">${omTx('Hitung harga manual', 'Price it item by item')}</div><button class="tap" data-omx aria-label="${omTx('Tutup', 'Close')}" style="border:0; background:none; font-size:18px; color:var(--text); padding:8px;">✕</button></div>
+    <div style="flex:1; overflow:auto; padding:4px 16px 16px;"><div style="font-size:12px; color:var(--muted); margin-bottom:10px;">${omTx('Hanya simulasi. Tagihan klien tidak berubah.', "Only a simulation. The client's bill does not change.")}</div>${list}<div class="card"><div style="font-size:13px; font-weight:600;">${omTx('Lainnya', 'Other')}</div><div id="omOwns">${left.length ? left.map(own).join('') : own()}</div><button class="pill tap" data-omadd style="margin-top:8px;">+ ${omTx('Tambah', 'Add')}</button></div></div>
+    <div style="background:#fff; border-top:1px solid var(--hairline); padding:12px 16px calc(14px + env(safe-area-inset-bottom));"><div class="row" style="justify-content:space-between; font-size:13px;"><span>Omakase</span><span>Rp ${rupiah(omakase)}</span></div><div class="row" style="justify-content:space-between; font-size:15px; font-weight:600; margin-top:3px;"><span>Manual</span><span id="omTot"></span></div><div id="omDiff" aria-live="polite" style="font-size:12px; color:var(--muted); margin-top:3px; min-height:17px;"></div><button class="btn-primary tap" data-omsave style="width:100%; margin-top:10px; padding:13px;">${omTx('Simpan', 'Save')}</button></div>`;
+  document.body.appendChild(ov);
+  const num = v => +String(v).replace(/\D/g, ''), read = () => [...[...ov.querySelectorAll('.omRow')].map(r => ({ label: r.dataset.l, qty: Math.min(99, num(r.querySelector('.omQ').value)), price: num(r.querySelector('.omP').value) })), ...[...ov.querySelectorAll('.omOwn')].map(r => { const p = num(r.querySelector('.omP').value); return { label: r.querySelector('.omN').value.trim() || omTx('Lainnya', 'Other'), qty: p ? 1 : 0, price: p }; })].filter(x => x.qty > 0);
+  const upd = () => { const t = read().reduce((q, x) => q + x.qty * x.price, 0), d = t - omakase; ov.querySelector('#omTot').textContent = 'Rp ' + rupiah(t); ov.querySelector('#omDiff').textContent = !t ? '' : !d ? omTx('Sama dengan omakase', 'Same as omakase') : d > 0 ? omTx('Omakase lebih murah Rp ', 'Omakase is cheaper by Rp ') + rupiah(d) : omTx('Omakase lebih mahal Rp ', 'Omakase is more by Rp ') + rupiah(-d); };
+  ov.addEventListener('input', e => { if (e.target.matches('.omP')) { const v = num(e.target.value); e.target.value = v ? rupiah(v) : ''; } upd(); }); upd();
+  ov.addEventListener('focusin', e => { if (e.target.matches('.omQ')) e.target.select(); });
+  ov.addEventListener('click', async e => {
+    if (e.target.closest('[data-omx]')) return ov.remove();
+    if (e.target.closest('[data-omadd]')) return ov.querySelector('#omOwns').insertAdjacentHTML('beforeend', own());
+    const q = e.target.closest('[data-omq]'); if (q){ const i = q.parentElement.querySelector('.omQ'); i.value = Math.max(0, Math.min(99, num(i.value) + +q.dataset.omq)); return upd(); }
+    const b = e.target.closest('[data-omsave]'); if (b){ b.disabled = true; try { await onSave(read()); ov.remove(); } catch (err) { b.disabled = false; alert(err.message || err); } }
+  });
+}
+async function omSave(id, items){ const { error } = await sb.rpc('ngd_omakase_save', { p_treatment: id, p_items: items }); if (error) throw error; await omLoad(); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-omopen]'); if (!b) return; const t = TREATMENTS.find(q => q.id === b.dataset.omopen); if (!t) return;
+  omCalc({ artist: t.artist_name, items: (OMSIM[t.id] || {}).items, omakase: omItems(t).reduce((q, i) => q + (+i.amount || (+i.qty || 1) * (+i.unit_price || 0)), 0), onSave: it => omSave(t.id, it) }); });
+omLoad();
 function payBoxHtml(t){
   const can = isOwner || currentUser.role === 'Admin' || [t.artist_id, t.created_by].includes(currentUser.id);
   const m = t.pay_method, st = m ? (t.pay_status || 'unknown') : t.pay_status === 'paid' ? 'paid' : null;
@@ -2149,7 +2187,7 @@ async function reloadClients(){
 
 function openTreatmentForm(clientId, editT){
   showPage('treat');
-  window._tfAfterSave = null;
+  window._tfAfterSave = null; window._tfOm = null;
   window._tfEdit = editT || null;
   const box = document.getElementById('treatForm');
   const defaultArtist = currentUser.role === 'Admin' ? (artists()[0]||{}).name : currentUser.name;
@@ -2667,6 +2705,7 @@ function openTreatmentForm(clientId, editT){
         inner += `<div style="padding:0 10px 8px; ${i ? 'border-top:1px solid #333; padding-top:8px;' : ''}">`
           + (c.unit ? `<div style="display:flex; align-items:center; justify-content:space-between;"><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="-1" style="${cbtn}" aria-label="Less">−</button><span style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600;"><input type="number" inputmode="numeric" min="1" max="99" data-st="rqi" data-k="${c.id}" data-i="${i}" value="${r.qty}" aria-label="Jumlah" style="width:52px; height:32px; box-sizing:border-box; border-radius:10px; border:1px solid #555; background:transparent; color:#FFF7EF; text-align:center; font:600 13px inherit; font-family:inherit;"> ${c.unit === 'finger' ? 'jari' : c.unit === 'nail' ? 'kuku' : 'pcs'}</span><button data-st="rq" data-k="${c.id}" data-i="${i}" data-v="1" style="${cbtn}" aria-label="More">+</button></div>` : '')
           + `<div style="display:flex; align-items:center; gap:5px; margin-top:6px; flex-wrap:wrap;">${ranged ? [...new Set([c.lo, Math.round((c.lo + c.hi) / 2 / 2500) * 2500, c.hi])].map(v => `<button data-st="rp" data-k="${c.id}" data-i="${i}" data-v="${v}" style="${r.price === v ? segOn : segOff} flex:0 0 auto; padding:0 9px;">${K(v)}</button>`).join('') : ''}${priceInput(`data-st="rpi" data-k="${c.id}" data-i="${i}"`, r.price)}${s.rows.length > 1 ? `<button data-st="rdel" data-k="${c.id}" data-i="${i}" style="height:30px; padding:0 9px; border-radius:999px; border:1px solid #555; background:transparent; color:#FFF7EF; font-size:11px;">Hapus</button>` : ''}</div></div>`; });
+      if (on && /omakase/i.test(c.sec)) inner += `<button data-st="omcalc" data-k="${c.id}" style="display:block; width:calc(100% - 16px); margin:0 8px 10px; min-height:36px; border-radius:999px; border:1px dashed #777; background:transparent; color:#FFF7EF; font-size:11.5px;">${(ST.om || []).length ? omTx('Harga manual', 'Item by item') + ': Rp ' + rupiah(ST.om.reduce((q, x) => q + x.qty * x.price, 0)) : '+ ' + omTx('Hitung harga manual (opsional)', 'Price it item by item (optional)')}</button>`;
       if (on && !finger && c.unit) inner += `<button data-st="radd" data-k="${c.id}" style="display:block; width:calc(100% - 16px); margin:0 8px 10px; height:32px; border-radius:999px; border:1px dashed #777; background:transparent; color:#FFF7EF; font-size:11px;">+ another price</button>`;
       if (on && /overlay/i.test(c.label) && c.step === 'base' && s.mode === 'full') inner += `<div style="margin:0 8px 10px; border-top:1px solid #333; padding-top:8px;"><div style="font-size:11px; color:#cfc6bd;">Ada extension di beberapa jari? (bayar selisih)</div><div style="display:flex; align-items:center; justify-content:space-between; padding-top:6px;"><button data-st="ext" data-k="${c.id}" data-v="-1" style="${cbtn}" aria-label="Fewer">−</button><span style="font-size:12px; font-weight:600;">${s.ext ? s.ext + ' extension' : 'Tidak ada'}</span><button data-st="ext" data-k="${c.id}" data-v="1" style="${cbtn}" aria-label="More">+</button></div></div>`;
       return `<div style="border-radius:16px; overflow:hidden; ${on ? 'background:#111; color:#FFF7EF;' : 'background:#fff; color:#111; border:1px solid var(--hairline);'} ${inner ? 'grid-column:1 / -1;' : ''}">
@@ -2771,6 +2810,7 @@ function openTreatmentForm(clientId, editT){
       const b = e.target.closest('[data-st]'); if (!b || b.tagName === 'INPUT') return;
       const k = b.dataset.k, c = ST.cat.find(x => x.id === k), s = ST.sel[k], v = b.dataset.v, i = +b.dataset.i;
       const act = b.dataset.st;
+      if (act === 'omcalc'){ const o = lines().filter(l => /omakase/i.test(l.kind || '')).reduce((q, l) => q + l.qty * l.unit, 0); return omCalc({ artist: $('tfArtist').value, items: ST.om, omakase: o, onSave: async it => { ST.om = window._tfOm = it; render(); } }); }
       if (act === 'toggle') { if (s) delete ST.sel[k]; else ST.sel[k] = { mode: 'full', fingers: 1, fprice: Math.round(c.lo / 10), ext: 0, rows: [{ qty: 1, price: c.lo }] }; }
       else if (act === 'mode') { s.mode = v; if (v === 'finger') { s.fingers = 1; s.ext = 0; s.fprice = Math.round(s.rows[0].price / 10); } }
       else if (act === 'fq') s.fingers = +v > 0 ? (s.fingers >= 10 ? 1 : s.fingers + 1) : (s.fingers <= 1 ? 10 : s.fingers - 1);
@@ -2868,6 +2908,7 @@ function openTreatmentForm(clientId, editT){
     btn.disabled = false; btn.textContent = window._tfType === 'press_on' ? 'Save press-on order' : 'Save treatment';
     if (error) return alert('Could not save: ' + error.message);
     if (window._stOil){ const og = await sb.rpc('ngd_artist_oil_give', { p_treatment: data.id }); if (og.error) alert('Treatment saved, but the cuticle oil gift was not recorded: ' + og.error.message); window._stOil = false; }
+    if ((window._tfOm || []).length && omItems(data).length){ try { await omSave(data.id, window._tfOm); } catch (err) { alert('Treatment saved, but the manual price was not: ' + (err.message || err)); } } window._tfOm = null;
     const code = document.getElementById('tfCoupon').value.trim();
     if (code){
       const r = await sb.rpc('ngd_redeem_coupon', { p_code: code, p_treatment_id: data.id });
