@@ -3314,7 +3314,9 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
       if (+a.cancels) r.push([fdL('50% DP hangus','50% of forfeited DP') + ' (' + a.cancels + '×)', +a.cancel_share]);
     }
     if (+a.tips) r.push([fdL('Tip (100%)','Tips (100%)'), +a.tips]);
-    return { rows: r, total: [own ? fdL('Total + tip','Total + tips') : fdL('Total diterima','Total pay'), (own ? +a.base : +a.commission) + (+a.tips)] };
+    const fee = (own ? +a.base : +a.commission) + (+a.tips), bonus = own ? 0 : +FD.data.bonus || 0;
+    if (bonus) r.push([fdL('Bonus dari owner','Bonus from the owner'), bonus]);
+    return { rows: r, fee, bonus, total: [own ? fdL('Total + tip','Total + tips') : bonus ? fdL('Total transfer','Total transfer') : fdL('Total diterima','Total pay'), fee + bonus] };
   }
   // who carries which discount: grouped for the report card
   function fdSplit(){
@@ -3547,6 +3549,30 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     }
     return out;
   }
+  // owner: ask the transfer amount before each summary picture; the difference with the fee is the bonus (remembered for that month)
+  function fdAsk(){
+    const cur = FD, s = fdSum(), fee = Math.round(s.fee), ov = document.createElement('div'); ov.id = 'fdAsk';
+    ov.style.cssText = 'position:fixed; inset:0; z-index:9700; background:rgba(17,17,17,.42); display:flex; align-items:center; justify-content:center; padding:18px;';
+    ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:#fff; width:100%; max-width:360px; border-radius:22px; padding:20px 18px;">
+      <div class="row" style="justify-content:space-between; align-items:center;"><div style="font-size:16px; font-weight:600;">${fdL('Mau total transfer berapa?','How much will you transfer?')}</div><button class="tap" data-x aria-label="${fdL('Tutup','Close')}" style="border:0; background:none; font-size:17px; color:var(--text); padding:6px;">✕</button></div>
+      <div style="font-size:12px; color:var(--muted); margin-top:4px;">Fee ${esc(cur.data.artist.name)}: Rp ${rupiah(fee)}</div>
+      <input id="fdTf" type="text" inputmode="numeric" autocomplete="off" aria-label="${fdL('Total transfer','Total transfer')}" value="${s.bonus ? rupiah(s.total[1]) : ''}" placeholder="${rupiah(fee)}" style="width:100%; margin-top:12px; font-size:20px; font-weight:600;">
+      <div id="fdTfB" aria-live="polite" style="font-size:12.5px; margin-top:8px; min-height:18px;"></div>
+      <button class="btn-primary tap" data-ok style="width:100%; margin-top:12px; padding:13px;">${fdL('Simpan foto','Save picture')}</button></div>`;
+    document.body.appendChild(ov);
+    const inp = ov.querySelector('#fdTf'), out = ov.querySelector('#fdTfB'), ok = ov.querySelector('[data-ok]'), val = () => +inp.value.replace(/\D/g, '');
+    const upd = () => { const v = val(), low = v > 0 && v < fee; inp.value = v ? rupiah(v) : ''; ok.disabled = low; out.style.color = low ? '#B0566A' : 'var(--muted)';
+      out.textContent = low ? fdL('Lebih kecil dari fee.','Less than the fee.') : v > fee ? fdL('Bonus dari owner: Rp ','Bonus from the owner: Rp ') + rupiah(v - fee) : fdL('Tanpa bonus','No bonus'); };
+    inp.addEventListener('input', upd); upd();
+    ov.addEventListener('click', async e => {
+      if (e.target === ov || e.target.closest('[data-x]')) return ov.remove();
+      if (!e.target.closest('[data-ok]') || ok.disabled) return;
+      const b = Math.max(0, val() - fee);
+      if (b !== (+cur.data.bonus || 0)) { ok.disabled = true; const { error } = await sb.rpc('ngd_set_bonus', { p_staff: cur.id, p_month: cur.ym + '-01', p_amount: b }); ok.disabled = false; if (error) return alert(error.message); cur.data.bonus = b; }
+      if (FD !== cur) return ov.remove();
+      await fdDownload('card', ok); ov.remove(); if (FD === cur) fdDraw();
+    });
+  }
   // ---- one picture to share: working days, clients, how the pay is counted, who carries which discount
   async function fdCard(){
     const a = FD.data.artist, own = a.role === 'Owner', s = fdSum(), q = fdSplit(), nT = FD.data.lines.filter(l => l.kind !== 'cancel').length;
@@ -3561,7 +3587,9 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
       t('NG NAILART', M, 84, ft(26, 600)); t(fdPeriod(), R, 84, ft(28), mute, 'right'); t(a.name, M, 204, "500 96px 'Abhaya Libre', Georgia, serif"); y = 310;
       [[fdDays(), fdL('hari kerja','working days')], [+a.clients, fdL('klien','clients')], [nT, 'treatment' + fdL('', 's')]].forEach((k, i) => { const w = (R - M - 40) / 3, x = M + i * (w + 20); rr(x, y, w, 140, '#F6ECE2'); t(String(k[0]), x + 28, y + 72, ft(52, 600)); t(k[1], x + 28, y + 112, ft(26), mute); }); y += 196;
       t(own ? fdL('Hitungan pendapatan','How it is counted') : fdL('Hitungan fee','How the fee is counted'), M, y + 30, ft(34, 600)); y += 64;
-      s.rows.forEach(k => kv(k[0], fdRp(k[1]))); g.fillStyle = ink; g.fillRect(M, y + 2, R - M, 3); y += 24; kv(s.total[0], fdRp(s.total[1]), { z:44, w:600, g:36 });
+      (s.bonus ? s.rows.slice(0, -1) : s.rows).forEach(k => kv(k[0], fdRp(k[1])));
+      if (s.bonus) { g.fillStyle = ink; g.fillRect(M, y + 2, R - M, 3); y += 24; kv('Total fee', fdRp(s.fee), { w:600 }); kv(...[s.rows[s.rows.length - 1]].map(k => [k[0], fdRp(k[1])])[0]); }
+      g.fillStyle = ink; g.fillRect(M, y + 2, R - M, 3); y += 24; kv(s.total[0], fdRp(s.total[1]), { z:44, w:600, g:36 });
       if (!own) {
         const part = (ttl, L, v, bg, foot) => { const go = pass => { const y0 = y; y += 34; kv(ttl, fdRp(v), { x:M + 32, r:R - 32, z:33, w:600, g:20 }); L.forEach(k => kv(`${k[0]}`, k[1], { x:M + 32, r:R - 32, z:28, c:mute, g:12 })); if (foot) { y += 10; wrap(foot, R - M - 64, ft(27, 500)).forEach(k => { t(k, M + 32, y + 27, ft(27, 500)); y += 38; }); } y += 24; if (!pass) { const h = y - y0; y = y0; rr(M, y0, R - M, h, bg); go(1); } }; go(0); y += 24; };
         const rows = L => L.map(k => [`${k.k} · ${k.n}×`, 'Rp ' + rupiah(k.v)]);
@@ -3588,7 +3616,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     if (e.target.closest('[data-fdx]')){ FD = null; document.querySelectorAll('.fdOv').forEach(q => q.remove()); document.body.style.overflow = ''; return; }
     const m = e.target.closest('[data-fdm]'); if (m && FD){ const [yy, mm] = FD.ym.split('-').map(Number), [f, t] = monthRange(yy, mm - 1 + (+m.dataset.fdm)); return fdOpen(FD.id, f, t, f.slice(0, 7)); }
     const p = e.target.closest('[data-fdf]'); if (p && FD){ const ov = document.querySelector('.fdOv'), top = ov.scrollTop; FD_F = p.dataset.fdf; fdDraw(); ov.scrollTop = top; return; }
-    const dl = e.target.closest('[data-fddl]'); if (dl && FD && FD.data) fdDownload(dl.dataset.fddl, dl);
+    const dl = e.target.closest('[data-fddl]'); if (dl && FD && FD.data) { if (dl.dataset.fddl === 'card' && isOwner && FD.ym && FD.data.artist.role !== 'Owner') return fdAsk(); fdDownload(dl.dataset.fddl, dl); }
   });
   document.addEventListener('click', async e => {
     const p = e.target.closest('[data-finp]'); if (p) { FIN_P = p.dataset.finp; document.getElementById('finMonth').value = ''; return loadFinance(); }
