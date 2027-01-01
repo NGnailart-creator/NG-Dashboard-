@@ -3318,17 +3318,16 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   }
   // who carries which discount: grouped for the report card
   function fdSplit(){
-    const g = { artist:{}, studio:{} }, pct = FD.data.artist.cost_pct != null ? +FD.data.artist.cost_pct : 20; let gifts = 0, kept = 0;
+    const g = { artist:{}, studio:{} }; let gifts = 0;
     const add = (who, k, v) => { const q = g[who][k] || (g[who][k] = { k, n:0, v:0 }); q.n++; q.v += +v; };
     FD.data.lines.filter(l => l.kind !== 'cancel').forEach(l => {
       const st = /stamp (\d+)/i.exec(l.discount_label || ''), vl = l.voucher_label || '';
       if (+l.discount_amount) add(l.discount_by === 'artist' ? 'artist' : 'studio', st ? 'Loyalty stamp ' + st[1] + (st[1] === '10' ? fdL(' (gratis basic gel)',' (free basic gel)') : '') : /birthday/i.test(l.discount_label || '') ? fdL('Ulang tahun','Birthday') : l.discount_by === 'artist' ? fdL('Diskon manual','Manual discount') : fdL('Promo lain','Other promos'), l.discount_amount);
       if (+l.voucher_amount) add('studio', /family/i.test(vl) ? 'Family VIP' : /vip/i.test(vl) ? 'VIP' : 'Voucher', l.voucher_amount);
       else if (/free|gratis/i.test(vl)) gifts++;
-      kept += ((l.discount_by === 'studio' ? +l.discount_amount : 0) + (+l.voucher_amount)) * (1 - pct / 100) * (+l.rate || 0) / 100;
     });
     const arr = o => Object.values(o).sort((x, y) => x.k.localeCompare(y.k, 'en', { numeric:true })), tot = o => Object.values(o).reduce((q, z) => q + z.v, 0);
-    return { artist:arr(g.artist), studio:arr(g.studio), tA:tot(g.artist), tS:tot(g.studio), gifts, kept:Math.round(kept) };
+    return { artist:arr(g.artist), studio:arr(g.studio), tA:tot(g.artist), tS:tot(g.studio), gifts };
   }
   const fdDays = () => new Set(FD.data.lines.filter(l => l.kind !== 'cancel').map(l => l.d)).size; // days with at least one client
   const fdRp = n => (n < 0 ? '− ' : '') + 'Rp ' + rupiah(Math.abs(n));
@@ -3565,10 +3564,8 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
       s.rows.forEach(k => kv(k[0], fdRp(k[1]))); g.fillStyle = ink; g.fillRect(M, y + 2, R - M, 3); y += 24; kv(s.total[0], fdRp(s.total[1]), { z:44, w:600, g:36 });
       if (!own) {
         const part = (ttl, L, v, bg, foot) => { const go = pass => { const y0 = y; y += 34; kv(ttl, fdRp(v), { x:M + 32, r:R - 32, z:33, w:600, g:20 }); L.forEach(k => kv(`${k[0]}`, k[1], { x:M + 32, r:R - 32, z:28, c:mute, g:12 })); if (foot) { y += 10; wrap(foot, R - M - 64, ft(27, 500)).forEach(k => { t(k, M + 32, y + 27, ft(27, 500)); y += 38; }); } y += 24; if (!pass) { const h = y - y0; y = y0; rr(M, y0, R - M, h, bg); go(1); } }; go(0); y += 24; };
-        t(fdL('Siapa tanggung diskon','Who carries the discounts'), M, y + 30, ft(34, 600)); y += 62;
         const rows = L => L.map(k => [`${k.k} · ${k.n}×`, 'Rp ' + rupiah(k.v)]);
-        part(fdL('Ditanggung studio','Studio pays'), [...rows(q.studio), ...(q.gifts ? [[fdL('Hadiah untuk klien','Gifts for clients'), q.gifts + '×']] : [])], q.tS, '#FFF7EF', q.kept ? fdL(`Tidak memotong fee. Kalau dipotong, fee ${a.name} berkurang Rp\u00a0${rupiah(q.kept)}.`, `Not taken off the fee. Otherwise ${a.name}'s fee would be Rp\u00a0${rupiah(q.kept)} lower.`) : '');
-        part(fdL('Ditanggung ','Carried by ') + a.name, rows(q.artist), q.tA, '#F7F5F3', q.tA ? fdL('Dipotong dari harga sebelum fee dihitung.','Taken off the price before the fee is counted.') : '');
+        part(fdL('Ditanggung studio','Studio pays'), [...rows(q.studio), ...(q.gifts ? [[fdL('Hadiah untuk klien','Gifts for clients'), q.gifts + '×']] : [])], q.tS, '#FFF7EF', q.tS ? fdL('Tidak memotong fee.', 'Not taken off the fee.') : '');
         [fdL('Studio: stamp 10, ulang tahun, voucher, hadiah.','Studio: stamp 10, birthday, vouchers, gifts.'), fdL('Nail artist: stamp 2, 5, 8 dan diskon manual.','Nail artist: stamps 2, 5, 8 and manual discounts.')].forEach(k => { t(k, M, y + 26, ft(26), mute); y += 38; });
       }
       return y + 50;
