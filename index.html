@@ -5112,19 +5112,63 @@ function npShow(x){
     if (!x.read_at && !(d.form && !d.answer)) { x.read_at = new Date().toISOString(); await sb.from('ngd_notifications').update({ read_at: x.read_at }).eq('id', x.id); loadNotifs(); }
   });
 }
+// late / not posted notifications: tap one to see which treatments, what is missing now, and fix it from there
+const NL_KINDS = /^(late_daily|late_item|price_missing)$/;
+async function nlItems(x){
+  const d = x.data || {};
+  if (Array.isArray(d.items)) return d.items;
+  if (x.ref) {
+    const a = (await sb.from('ngd_appointments').select('client_id,client_name,artist_name,appt_date').eq('id', x.ref).maybeSingle()).data;
+    if (a) return [{ cid:a.client_id, name:a.client_name, artist:a.artist_name, d:a.appt_date }];
+    const o = (await sb.from('ngd_schedule_overrides').select('client_id,artist_id,odate').eq('id', x.ref).maybeSingle()).data;
+    if (o) return [{ cid:o.client_id, artist:(people.find(p => p.id === o.artist_id) || {}).name, d:o.odate }];
+  }
+  return null; // older notification without a saved list: show what is still open now
+}
+async function nlShow(x){
+  document.getElementById('nlPop')?.remove();
+  const ov = document.createElement('div'); ov.id = 'nlPop';
+  ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.42); z-index:95; display:flex; align-items:center; justify-content:center; padding:18px;';
+  const box = inner => `<div role="dialog" aria-modal="true" style="background:var(--bg); width:100%; max-width:400px; max-height:84vh; overflow:auto; border-radius:20px; padding:18px 16px;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><div class="title">${npT('Belum diposting', 'Not posted yet')}</div><button class="tap" data-nlx aria-label="${npT('Tutup', 'Close')}" style="border:0; background:none; font-size:18px; color:var(--text); padding:6px 8px; cursor:pointer;">✕</button></div>${inner}</div>`;
+  const note = t => `<div style="font-size:12.5px; color:var(--muted); padding:12px 0;">${t}</div>`;
+  ov.innerHTML = box(note(npT('Memuat…', 'Loading…'))); document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-nlx],[data-homelog],[data-homeset],[data-homeskip]')) ov.remove(); });
+  try {
+    await loadHomeLog();
+    const todo = window.HOME_TODO || [];
+    let L = await nlItems(x);
+    if (!L) L = todo.filter(i => x.kind === 'price_missing' ? i.need === 'log' : i.date < todayISO()).map(i => ({ cid:i.cid, name:i.name, artist:i.artist, d:i.date }));
+    if (!L.length) { ov.innerHTML = box(note(npT('Semua sudah beres ✓', 'All done ✓'))); return; }
+    const rt = await sb.from('ngd_treatments').select('id,client_id,treatment_date,photos_skip,order_type').neq('status', 'cancelled').in('client_id', L.map(i => i.cid)).in('treatment_date', L.map(i => i.d)); if (rt.error) throw rt.error;
+    const T = (rt.data || []).filter(t => t.order_type !== 'cancel_dp'), sent = new Set();
+    if (T.length) { const rs = await sb.from('ngd_sets').select('treatment_id').in('treatment_id', T.map(t => t.id)).not('sent_at', 'is', null); if (rs.error) throw rs.error; (rs.data || []).forEach(r => sent.add(r.treatment_id)); }
+    ov.innerHTML = box(L.map(i => {
+      const t = T.find(r => r.client_id === i.cid && r.treatment_date === i.d), idx = todo.findIndex(q => q.cid === i.cid && q.date === i.d);
+      const skip = t && t.photos_skip, photo = t && (skip || sent.has(t.id));
+      const nm = i.name || (clients.find(c => c.id === i.cid) || {}).name || 'Client';
+      const line = (ok, a) => `<div style="font-size:12.5px; margin-top:4px; color:${ok ? 'var(--muted)' : '#B0566A'}; font-weight:${ok ? 400 : 600};">${ok ? '✓' : '✕'} ${a}</div>`;
+      const btn = !t ? (idx < 0 ? '' : `<button class="btn-primary tap" data-homelog="${i.cid}|${i.d}|${esc(i.artist || '')}" data-hidx="${idx}" style="width:100%; margin-top:10px; padding:11px;">${npT('Isi harga & foto', 'Add price & photos')}</button>`)
+        : photo ? '' : (TREATMENTS.some(r => r.id === t.id) ? `<button class="btn-primary tap" data-homeset="${t.id}" style="width:100%; margin-top:10px; padding:11px;">${npT('Kirim foto', 'Send photos')}</button>` : '') + (isOwnerOrAdmin ? `<button class="btn-ghost tap" data-homeskip="${t.id}" style="width:100%; margin-top:6px; padding:9px; font-size:11.5px;">${npT('Tanpa foto', 'No photos')}</button>` : '');
+      return `<div style="border-top:1px solid var(--hairline); padding:12px 0; margin-top:8px;"><div style="font-size:14px; font-weight:600;">${esc(nm)}</div>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${i.artist ? esc(i.artist) + ' · ' : ''}${new Date(i.d + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday:'short', day:'numeric', month:'short' })}</div>
+        ${line(!!t, t ? npT('Harga sudah diisi', 'Price added') : npT('Harga belum diisi', 'Price missing'))}${line(!!photo, skip && !sent.has(t.id) ? npT('Tanpa foto, sudah beres', 'No photos needed, done') : photo ? npT('Foto sudah dikirim', 'Photos sent') : npT('Foto belum dikirim', 'Photos not sent'))}${btn}</div>`;
+    }).join(''));
+  } catch (err) { ov.innerHTML = box(note(npT('Gagal memuat. Coba lagi.', 'Could not load. Try again.'))); }
+}
 document.getElementById('bellBtn').onclick = async () => {
   const ov = document.createElement('div');
   ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.4); z-index:90; display:flex; justify-content:center; align-items:flex-start; padding:60px 14px;';
   ov.innerHTML = `<div style="background:var(--bg); width:100%; max-width:440px; max-height:75vh; overflow:auto; border-radius:18px; padding:16px;">
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
-    ${NOTIFS.length ? NOTIFS.map(x => `<div style="border-top:1px solid var(--hairline); padding:9px 0; ${x.read_at ? 'opacity:.6;' : ''}">
+    ${NOTIFS.length ? NOTIFS.map(x => `<div ${NL_KINDS.test(x.kind || '') ? `class="tap" role="button" tabindex="0" data-nplate="${x.id}"` : ''} style="border-top:1px solid var(--hairline); padding:9px 0; ${NL_KINDS.test(x.kind || '') ? 'cursor:pointer; ' : ''}${x.read_at ? 'opacity:.6;' : ''}">
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc((x.data && x.data.i18n && (x.data.i18n[currentLang] || {}).title) || x.title)}</div>
-      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}
+      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
   document.body.appendChild(ov);
-  ov.addEventListener('click', ev => { const np = ev.target.closest('[data-npopen]'); if (np) { ov.remove(); const nx = NOTIFS.find(n => n.id === np.dataset.npopen); if (nx) npShow(nx); return; } if (ev.target === ov || ev.target.closest('[data-close]')) ov.remove(); if (ev.target.closest('[data-gobook]')){ ov.remove(); showPage('calendar'); } if (ev.target.closest('[data-gochat]')){ ov.remove(); showPage('chat'); loadChat(); } });
+  ov.addEventListener('click', ev => { const np = ev.target.closest('[data-npopen]'); if (np) { ov.remove(); const nx = NOTIFS.find(n => n.id === np.dataset.npopen); if (nx) npShow(nx); return; } const nl = ev.target.closest('[data-nplate]'); if (nl) { const lx = NOTIFS.find(n => n.id === nl.dataset.nplate); ov.remove(); if (lx) nlShow(lx); return; } if (ev.target === ov || ev.target.closest('[data-close]')) ov.remove(); if (ev.target.closest('[data-gobook]')){ ov.remove(); showPage('calendar'); } if (ev.target.closest('[data-gochat]')){ ov.remove(); showPage('chat'); loadChat(); } });
   const unread = NOTIFS.filter(x => !x.read_at && !(x.data && x.data.ack)).map(x => x.id);
   if (unread.length){ await sb.from('ngd_notifications').update({ read_at: new Date().toISOString() }).in('id', unread); loadNotifs(); }
 };
