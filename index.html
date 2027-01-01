@@ -3213,6 +3213,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     return FIN_P === 'year' ? 'this year' : d.toLocaleDateString('en-GB', { month:'long', year:'numeric' }); };
   const pct = (a, b) => !b ? '' : (a >= b ? '↑ ' : '↓ ') + Math.abs(Math.round((a - b) / b * 100)) + '% vs the period before';
   const box = (n, l) => `<div style="flex:1; min-width:0; background:#FFF7EF; border-radius:12px; padding:10px;"><div style="font-size:16px; font-weight:600;">${n}</div><div style="font-size:10px; color:var(--muted); margin-top:2px;">${l}</div></div>`;
+  const finOwn = a => a.role === 'Owner' && a.rate == null; // owner without a % keeps everything after costs; with a % she is counted like the other nail artists
   function finRender(){
     const r = FIN; if (!r) return;
     document.querySelectorAll('[data-finp]').forEach(b => b.classList.toggle('active', b.dataset.finp === FIN_P));
@@ -3252,7 +3253,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         ${a.discounts ? `<div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>${fdL('Stamp 10, ulang tahun, voucher (ditanggung studio, tidak memotong fee)','Stamp 10, birthday, vouchers (studio pays, not taken off the fee)')}</span><span style="white-space:nowrap;">Rp ${rupiah(a.discounts)}</span></div>` : ''}
         ${a.discounts_artist ? `<div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>${fdL(`Stamp 2, 5, 8 &amp; diskon manual (ditanggung ${esc(a.name)})`,`Stamps 2, 5, 8 &amp; manual discounts (${esc(a.name)} carries)`)}</span><span>− Rp ${rupiah(a.discounts_artist)}</span></div>` : ''}
         <div class="row" style="justify-content:space-between; padding:2px 0;"><span>Clients paid</span><span>Rp ${rupiah(a.revenue)}</span></div>
-        ${a.role === 'Owner' ? `
+        ${finOwn(a) ? `
         <div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Studio costs ${a.cost_pct != null ? a.cost_pct : 20}%${a.press ? ` + press-on ${a.press} set` : ''}</span><span>− Rp ${rupiah(a.costs)}</span></div>
         <div class="row" style="justify-content:space-between; padding:4px 0 0; border-top:1px solid var(--hairline); font-weight:600;"><span>Owner income (after costs)</span><span>Rp ${rupiah(a.base)}</span></div>` : `
         <div class="row" style="justify-content:space-between; padding:2px 0; color:var(--muted);"><span>Studio costs ${a.cost_pct != null ? a.cost_pct : 20}%${a.press ? ` + press-on ${a.press} set` : ''}</span><span>− Rp ${rupiah(a.costs)}</span></div>
@@ -3268,7 +3269,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   }
   function finRatesRender(){
     const el = document.getElementById('finRates'); if (!el) return;
-    const staff = (FIN.artists || []).filter(a => a.role !== 'Owner');
+    const staff = FIN.artists || [];
     const n = new Date(); const thisM = n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0');
     el.innerHTML = staff.map(a => { const hist = FIN_RATES.filter(x => x.staff_id === a.id);
       return `<div style="border-top:1px solid var(--hairline); padding:9px 0;">
@@ -3300,7 +3301,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   const fdPeriod = () => FD.ym ? new Date(FD.ym + '-01T00:00:00').toLocaleDateString(fdLoc(), { month:'long', year:'numeric' }) : FD.from.slice(0, 4);
   // the pay sum, line by line: [label, amount, style]
   function fdSum(){
-    const a = FD.data.artist, own = a.role === 'Owner', r = [];
+    const a = FD.data.artist, own = finOwn(a), r = [];
     const tr = FD.data.lines.filter(l => l.kind !== 'cancel'), pct = a.cost_pct != null ? +a.cost_pct : 20, sum = f => tr.reduce((q, l) => q + f(l), 0);
     const mine = l => l.discount_by === 'artist' ? +l.discount_amount : 0, press = Math.round(sum(l => Math.max(0, l.costs - (l.gross - mine(l)) * pct / 100)));
     r.push([fdL('Total harga treatment','Service value'), sum(l => +l.gross)]);
@@ -3360,7 +3361,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     FD.data = data; fdDraw();
   }
   function fdRowHtml(l){
-    const cx = l.kind === 'cancel', kv = (a, b, c) => `<div class="fdKv"${c ? ` style="${c}"` : ''}><span>${esc(a)}</span><span>${b}</span></div>`, mu = 'color:var(--muted);', own = FD.data.artist.role === 'Owner';
+    const cx = l.kind === 'cancel', kv = (a, b, c) => `<div class="fdKv"${c ? ` style="${c}"` : ''}><span>${esc(a)}</span><span>${b}</span></div>`, mu = 'color:var(--muted);', own = finOwn(FD.data.artist);
     const promo = (l.discount_amount ? 1 : 0) + (l.voucher_label ? 1 : 0);
     return `<details class="fdRow"><summary><div class="fdDt"><b>${+l.d.slice(8)}</b><i>${esc(fdDay(l.d, FD.ym ? { weekday:'short' } : { month:'short' }))}</i></div>
       <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${esc(fdFull(l))}</div>
@@ -3398,7 +3399,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
           ${d.pending ? `<div style="font-size:11px; color:#B0566A; margin-top:6px;">${d.pending} ${fdL('treatment belum dikonfirmasi, belum dihitung.','treatment(s) waiting for confirmation, not counted yet.')}</div>` : ''}
           <button class="btn-primary tap" data-fddl="card" style="width:100%; margin-top:14px; padding:12px;">${fdL('Simpan foto ringkasan','Save summary picture')}</button>
           <div class="row" style="gap:8px; margin-top:8px;"><button class="btn-ghost tap" data-fddl="pic" style="flex:1; padding:10px;">${fdL('Foto per klien','Client pictures')}</button><button class="btn-ghost tap" data-fddl="pdf" style="flex:1; padding:10px;">PDF</button><button class="btn-ghost tap" data-fddl="xlsx" style="flex:1; padding:10px;">Excel</button></div></div>
-        ${a.role === 'Owner' ? '' : (() => { const q = fdSplit(), part = (t, L, v, x) => `<div class="fdKv" style="font-weight:600; margin-top:10px;"><span>${esc(t)}</span><span>Rp ${rupiah(v)}</span></div>${L.map(z => `<div class="fdKv" style="color:var(--muted);"><span>${esc(z.k)} · ${z.n}×</span><span>${rupiah(z.v)}</span></div>`).join('')}${x || ''}`;
+        ${finOwn(a) ? '' : (() => { const q = fdSplit(), part = (t, L, v, x) => `<div class="fdKv" style="font-weight:600; margin-top:10px;"><span>${esc(t)}</span><span>Rp ${rupiah(v)}</span></div>${L.map(z => `<div class="fdKv" style="color:var(--muted);"><span>${esc(z.k)} · ${z.n}×</span><span>${rupiah(z.v)}</span></div>`).join('')}${x || ''}`;
           return `<div class="card"><div class="eyebrow">${fdL('Siapa tanggung diskon','Who carries the discounts')}</div>${part(fdL('Ditanggung studio','Studio pays'), q.studio, q.tS, q.gifts ? `<div class="fdKv" style="color:var(--muted);"><span>${fdL('Hadiah untuk klien','Gifts for clients')}</span><span>${q.gifts}×</span></div>` : '')}${part(fdL('Ditanggung ','Carried by ') + a.name, q.artist, q.tA)}</div>`; })()}
         <div class="card"><div class="eyebrow">${fdL('Klien satu per satu','Client by client')}</div>
           <div class="row" style="gap:6px; flex-wrap:wrap; margin:10px 0;">${pills.map(p => `<button class="pill tap${FD_F === p[0] ? ' active' : ''}" data-fdf="${p[0]}">${esc(p[1])} ${p[2]}</button>`).join('')}</div>
@@ -3421,7 +3422,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     return new Blob([...parts, ...cen, z], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
   function fdXlsx(){
-    const d = FD.data, a = d.artist, own = a.role === 'Owner', s = fdSum();
+    const d = FD.data, a = d.artist, own = finOwn(a), s = fdSum();
     const x = v => esc(String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')), col = i => i < 26 ? String.fromCharCode(65 + i) : 'A' + String.fromCharCode(39 + i);
     const serial = q => Math.round(Date.UTC(+q.slice(0,4), +q.slice(5,7) - 1, +q.slice(8)) / 864e5) + 25569;
     // styles: 0 text, 1 title, 2 header, 3 wrapped, 4 money, 5 date, 6 bold, 7 bold money, 8 note
@@ -3453,7 +3454,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   }
   // ---- PDF: A4 landscape, summary on top, then one row per client
   async function fdPdf(){
-    await fdLib(); const { PDFDocument, StandardFonts, rgb } = window.PDFLib, d = FD.data, a = d.artist, own = a.role === 'Owner', s = fdSum();
+    await fdLib(); const { PDFDocument, StandardFonts, rgb } = window.PDFLib, d = FD.data, a = d.artist, own = finOwn(a), s = fdSum();
     const doc = await PDFDocument.create(), F = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
     doc.setTitle(`${a.name} ${fdPeriod()}`);
     const C = h => rgb(parseInt(h.slice(0,2),16)/255, parseInt(h.slice(2,4),16)/255, parseInt(h.slice(4),16)/255), ink = C('111111'), mute = C('6F6A66'), line = C('E9E0D6'), rose = C('B0566A'), cream = C('FFF7EF'), tint = C('F6ECE2');
@@ -3504,7 +3505,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   }
   // ---- pictures: phone-width pages (1080 px), easy to read and send in WhatsApp
   async function fdPics(){
-    const d = FD.data, a = d.artist, own = a.role === 'Owner', s = fdSum(), W = 1080, M = 56, R = W - M, MAXH = 2300, ink = '#111111', mute = '#6F6A66', rose = '#B0566A';
+    const d = FD.data, a = d.artist, own = finOwn(a), s = fdSum(), W = 1080, M = 56, R = W - M, MAXH = 2300, ink = '#111111', mute = '#6F6A66', rose = '#B0566A';
     const fam = 'Montserrat, Helvetica, Arial, sans-serif', ft = (sz, w = 400) => `${w} ${sz}px ${fam}`;
     try { await Promise.all([300, 400, 500, 600].map(w => document.fonts.load(ft(30, w)))); } catch(e){}
     const m = document.createElement('canvas').getContext('2d');
@@ -3575,7 +3576,7 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
   }
   // ---- one picture to share: working days, clients, how the pay is counted, who carries which discount
   async function fdCard(){
-    const a = FD.data.artist, own = a.role === 'Owner', s = fdSum(), q = fdSplit(), nT = FD.data.lines.filter(l => l.kind !== 'cancel').length;
+    const a = FD.data.artist, own = finOwn(a), s = fdSum(), q = fdSplit(), nT = FD.data.lines.filter(l => l.kind !== 'cancel').length;
     const W = 1080, M = 64, R = W - M, ink = '#111111', mute = '#6F6A66', fam = 'Montserrat, Helvetica, Arial, sans-serif', ft = (z, w = 400) => `${w} ${z}px ${fam}`;
     try { await Promise.all([...[400, 500, 600].map(w => document.fonts.load(ft(30, w))), document.fonts.load("500 90px 'Abhaya Libre'")]); } catch(e){}
     const draw = (g, H) => {
