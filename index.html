@@ -3634,10 +3634,12 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
         ${kv(q.bonus ? 'Total transfer' : 'Total fee', fdRp(q.total), 'border-top:1px solid var(--text); margin-top:4px; padding-top:7px; font-weight:600;')}
         ${r.notes ? `<details style="margin-top:10px; font-size:12.5px;"><summary class="tap" style="cursor:pointer; font-weight:600;">${fdL('Catatan evaluasi','Evaluation notes')}</summary><div style="white-space:pre-line; line-height:1.6; color:var(--muted); margin-top:6px;">${esc(r.notes)}</div></details>` : ''}
         <button class="btn-primary tap" data-appic style="width:100%; margin-top:14px; padding:12px;">${fdL('Simpan foto ringkasan','Save summary picture')}</button>` : `<div style="font-size:12.5px; color:var(--muted); margin-top:8px;">${fdL('Belum diisi.','Not filled in yet.')}</div>`}
-      ${can ? `<button class="${r ? 'btn-ghost' : 'btn-primary'} tap" data-apedit style="width:100%; margin-top:8px; padding:11px;">${r ? fdL('Ubah','Edit') : fdL('Isi rekap','Fill in the recap')}</button>` : ''}</div>`;
+      ${can ? `<button class="${r ? 'btn-ghost' : 'btn-primary'} tap" data-apedit style="width:100%; margin-top:8px; padding:11px;">${r && r.live ? fdL('Lihat deal & tambah','See deals & add') : r ? fdL('Ubah','Edit') : fdL('Isi rekap','Fill in the recap')}</button>` : ''}</div>`;
   }
   function apEdit(){
-    const r = AP.row, ym = AP.month.slice(0, 7), ov = document.createElement('div'); ov.id = 'apOv';
+    // live month: deals Falah put on the schedule count by themselves, the form only adds to them
+    const R = AP.row, live = R && R.live, r = live ? { ...R, ...(AP.mine || { deals:[], cuts:[] }) } : R, ym = AP.month.slice(0, 7), ov = document.createElement('div'); ov.id = 'apOv';
+    const autoOf = a => live ? ((AP.auto || []).find(d => d.artist === a) || {}).list || [] : [], fixedCut = live ? R.cuts.slice(r.cuts.length) : [];
     ov.style.cssText = 'position:fixed; inset:0; z-index:9700; background:var(--bg); overflow:auto; padding:16px;';
     const listOf = a => ((r && r.deals.find(d => d.artist === a)) || {}).list || [], lb = 'font-size:12.5px; font-weight:600; margin:16px 0 6px;';
     const ptOf = t => ((r && r.deals.find(d => d.artist === t.artist)) || t).pt;
@@ -3645,8 +3647,8 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     ov.innerHTML = `<div style="max-width:480px; margin:0 auto; padding-bottom:30px;"><div class="row" style="justify-content:space-between; align-items:center;"><div class="title">${esc(AP.name)} · ${apName(ym)}</div><button class="tap" data-x aria-label="${fdL('Tutup','Close')}" style="border:0; background:none; font-size:18px; color:var(--text); padding:8px;">✕</button></div>
       <div class="card" style="margin-top:12px;">
         ${isOwner ? `<div style="${lb} margin-top:0;">${fdL('Fee pokok','Base fee')}</div><input id="apBase" inputmode="numeric" value="${rupiah(r ? r.base : AP.base)}" style="width:100%; font-size:16px;">` : ''}
-        ${AP.teams.map(t => `<div class="row" style="justify-content:space-between; ${lb}"><span>${esc(t.artist)} · ${ptOf(t)} ${fdL('poin','points')}</span><span data-cnt="${esc(t.artist)}" style="font-weight:400; color:var(--muted);"></span></div><textarea data-deal="${esc(t.artist)}" data-pt="${ptOf(t)}" data-sys="${t.sys}" rows="4" placeholder="${fdL('Satu klien per baris','One client per line')}" style="width:100%; font-size:16px;">${esc(listOf(t.artist).join('\n'))}</textarea>`).join('')}
-        <div style="${lb}">${fdL('Potongan','Cuts')}</div><div id="apCuts">${((r && r.cuts.length ? r.cuts : [{}])).map(cut).join('')}</div><button class="pill tap" data-addcut style="margin-top:8px;">+ ${fdL('Potongan','Cut')}</button>
+        ${AP.teams.map(t => `<div class="row" style="justify-content:space-between; ${lb}"><span>${esc(t.artist)} · ${ptOf(t)} ${fdL('poin','points')}</span><span data-cnt="${esc(t.artist)}" style="font-weight:400; color:var(--muted);"></span></div>${autoOf(t.artist).length ? `<div style="font-size:12.5px; line-height:1.6; color:var(--muted); margin-bottom:6px;">${autoOf(t.artist).map(esc).join('<br>')}</div>` : ''}<textarea data-deal="${esc(t.artist)}" data-pt="${ptOf(t)}" data-auto="${autoOf(t.artist).length}" rows="${live ? 2 : 4}" placeholder="${live ? fdL('Tambahan, satu per baris','Additions, one per line') : fdL('Satu klien per baris','One client per line')}" style="width:100%; font-size:16px;">${esc(listOf(t.artist).join('\n'))}</textarea>`).join('')}
+        <div style="${lb}">${fdL('Potongan','Cuts')}</div>${fixedCut.map(c => `<div class="row" style="justify-content:space-between; gap:10px; font-size:12.5px; color:var(--muted); padding:3px 0;"><span>${esc(c.label)}</span><span style="white-space:nowrap;">− ${rupiah(c.amt)}</span></div>`).join('')}<div id="apCuts">${((r && r.cuts.length ? r.cuts : [{}])).map(cut).join('')}</div><button class="pill tap" data-addcut style="margin-top:8px;">+ ${fdL('Potongan','Cut')}</button>
         <div style="${lb}">${fdL('Catatan evaluasi','Evaluation notes')}</div><textarea id="apNotes" rows="4" style="width:100%; font-size:16px;">${esc((r && r.notes) || '')}</textarea>
         <div class="row" style="justify-content:space-between; font-weight:600; font-size:15px; border-top:1px solid var(--text); margin-top:16px; padding-top:10px;"><span>Total fee</span><span id="apTot"></span></div>
         <button class="btn-primary tap" data-apsave style="width:100%; margin-top:12px; padding:13px;">${fdL('Simpan','Save')}</button></div></div>`;
@@ -3654,8 +3656,8 @@ if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)
     const num = v => +String(v).replace(/\D/g, ''), lines = t => t.value.split('\n').map(x => x.trim()).filter(Boolean);
     const read = () => ({ base: isOwner ? num(ov.querySelector('#apBase').value) : (r ? r.base : AP.base), notes: ov.querySelector('#apNotes').value,
       deals: [...ov.querySelectorAll('[data-deal]')].map(t => ({ artist: t.dataset.deal, list: lines(t) })), cuts: [...ov.querySelectorAll('[data-cut]')].map(c => ({ label: c.querySelector('[data-cl]').value.trim(), amt: num(c.querySelector('[data-ca]').value) })).filter(c => c.amt) });
-    const upd = () => { let pt = 0; ov.querySelectorAll('[data-deal]').forEach(t => { const n = lines(t).length; pt += n * t.dataset.pt; [...ov.querySelectorAll('[data-cnt]')].find(c => c.dataset.cnt === t.dataset.deal).textContent = `${n} deal · ${fdL('treatment di sistem','treatments logged')} ${t.dataset.sys}`; });
-      const d = read(); ov.querySelector('#apTot').textContent = fdRp(d.base + pt * (r ? r.point_value : 1000) - d.cuts.reduce((q, c) => q + c.amt, 0)); };
+    const upd = () => { let pt = 0; ov.querySelectorAll('[data-deal]').forEach(t => { const n = lines(t).length + +t.dataset.auto; pt += n * t.dataset.pt; [...ov.querySelectorAll('[data-cnt]')].find(c => c.dataset.cnt === t.dataset.deal).textContent = `${n} deal`; });
+      const d = read(); ov.querySelector('#apTot').textContent = fdRp(Math.max(0, d.base + pt * (r ? r.point_value : 1000) - d.cuts.concat(fixedCut).reduce((q, c) => q + +c.amt, 0))); };
     ov.addEventListener('input', e => { if (e.target.matches('#apBase,[data-ca]')) { const v = num(e.target.value); e.target.value = v ? rupiah(v) : ''; } upd(); }); upd();
     ov.addEventListener('click', async e => {
       if (e.target.closest('[data-x]')) return ov.remove();
@@ -6723,6 +6725,25 @@ function yrDraw(){
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-yrm]'); if (b && YR){ YR_MODE = b.dataset.yrm; yrDraw(); } });
 { const _al = awLoadScore; awLoadScore = async function(){ await _al(); if (document.getElementById('awScore')) yrLoad(); }; }
+// admin: self evaluation. Every mistake she writes down takes Rp 40.000 off that month's fee; the owner can remove one
+async function smLoad(){
+  const sc = document.getElementById('awScore'); if (!sc || !(isOwner || currentUser.role === 'Admin')) return;
+  const { data, error } = await sb.rpc('ngd_mistakes', { p_month: revMonthVal() }); if (error) return; const L = data || [], mine = currentUser.role === 'Admin';
+  let el = document.getElementById('smCard'); if (!el){ sc.insertAdjacentHTML('beforebegin', '<div id="smCard"></div>'); el = document.getElementById('smCard'); }
+  if (!mine && !L.length){ el.innerHTML = ''; return; }
+  const draft = (document.getElementById('smText') || {}).value || '';
+  el.innerHTML = `<div class="card"><div style="${SERIF} font-weight:500; font-size:25px; line-height:1.15;">${mine ? revT('Evaluasi mandiri', 'Self evaluation') : revT('Evaluasi mandiri ', 'Self evaluation ') + esc(L[0].name)}</div>
+    ${mine ? `<div style="font-size:12.5px; color:var(--muted); margin-top:4px;">${revT('Ada kesalahan? Tulis di sini. Potongan Rp 40.000 per kesalahan.', 'Made a mistake? Write it here. Rp 40.000 off per mistake.')}</div><textarea id="smText" rows="3" maxlength="300" placeholder="${revT('Apa kesalahannya?', 'What was the mistake?')}" style="width:100%; margin-top:10px; font-size:16px;">${esc(draft)}</textarea><button class="btn-primary tap" data-smadd style="width:100%; margin-top:8px; padding:12px;">${revT('Simpan', 'Save')}</button>` : ''}
+    ${L.map(x => `<div class="row" style="justify-content:space-between; gap:12px; align-items:flex-start; border-top:1px solid var(--hairline); padding:10px 0; margin-top:10px; font-size:13px;"><div style="min-width:0; overflow-wrap:anywhere;">${esc(x.body)}<div style="font-size:11px; color:var(--muted); margin-top:2px;">${new Date(x.d + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { day:'numeric', month:'short' })}${isOwner ? ` · <button class="tap" data-smdel="${x.id}" style="border:0; background:none; padding:4px 0; font-size:11px; color:var(--muted); text-decoration:underline;">${revT('Hapus', 'Remove')}</button>` : ''}</div></div><b style="font-weight:600; white-space:nowrap; color:#B0566A;">−${rupiah(x.amt)}</b></div>`).join('')}</div>`;
+}
+document.addEventListener('click', async e => {
+  const a = e.target.closest('[data-smadd]'), d = e.target.closest('[data-smdel]');
+  if (a){ const t = document.getElementById('smText'), v = t.value.trim(); if (v.length < 3) return alert(revT('Tulis kesalahannya dulu.', 'Write the mistake first.'));
+    if (!confirm(revT('Simpan? Fee dipotong Rp 40.000.', 'Save? Rp 40.000 is taken off your fee.'))) return;
+    a.disabled = true; const { error } = await sb.rpc('ngd_mistake_add', { p_body: v }); a.disabled = false; if (error) return alert(error.message); t.value = ''; smLoad(); }
+  if (d){ if (!confirm(revT('Hapus kesalahan dan potongannya?', 'Remove this mistake and its cut?'))) return; const { error } = await sb.rpc('ngd_mistake_delete', { p_id: d.dataset.smdel }); if (error) return alert(error.message); smLoad(); }
+});
+{ const _sl = awLoadScore; awLoadScore = async function(){ await _sl(); smLoad(); }; }
 // smallest useful next step: the part that moves the score fastest, enough times to reach the goal (at most 5)
 function awNext(s){
   const bp = (s.bonus || {}).pts || 0, raw = awTotal(s.parts); if (raw == null) return null; const base = Math.max(0, Math.min(100, raw + bp) - (s.minus || 0)); const want = base < s.goal ? s.goal - .5 : Math.min(base + 3, 100); let best = null;
