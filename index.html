@@ -4095,10 +4095,20 @@ const canManageAppt = a => isOwnerOrAdmin || a.artist_id === currentUser.id;
 const DP_RECV = {ig:'DP via IG', website:'DP via website', personal:'DP paid personally'};
 const dpDone = a => !!(DP_RECV[a.dp_status] || a.proof_path || a.proof_deleted_at);
 const dpWho = a => { const by = (people.find(p => p.id === a.dp_by) || {}).name || ''; return by ? ' · checked by ' + esc(by) : ''; };
+// manual bookings waiting for the DP: deadline, with a warning from 6 hours and from 1 hour left
+let DPSLOTS = [], DP_HOURS = 12;
+function dpDue(due){
+  if (!due) return ''; const d = new Date(due), h = (d - Date.now()) / 36e5, at = d.toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday:'short' }) + ' ' + String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0');
+  const box = (bg, c, t, u) => `<div role="status" style="background:${bg}; color:${c}; border-radius:12px; padding:10px 12px; margin-top:8px; font-size:12px; line-height:1.45;"><b style="font-weight:600;">${t}</b>${u ? `<br>${u}` : ''}</div>`;
+  if (h <= 0) return box('#B0566A', '#fff', trL('Batas DP sudah lewat', 'The DP deadline is over'), trL('Cek dulu. Belum bayar? Batalkan supaya slotnya terbuka.', 'Check first. Not paid? Cancel it so the time opens again.'));
+  if (h <= 1) return box('#B0566A', '#fff', trL(`Tinggal ${Math.max(1, Math.ceil(h * 60))} menit lagi`, `Only ${Math.max(1, Math.ceil(h * 60))} minutes left`), trL('Cek DP sekarang.', 'Check the DP now.'));
+  if (h <= 6) return box('#F6E1E1', '#8A2D3F', trL(`${Math.ceil(h)} jam lagi slotnya untuk klien lain`, `${Math.ceil(h)} hours left, then the time goes to another client`), trL('Batas DP ', 'DP deadline ') + at);
+  return `<div style="font-size:11.5px; color:var(--muted); margin-top:5px;">${trL('Batas DP', 'DP deadline')} ${at} · ${trL(Math.ceil(h) + ' jam lagi', Math.ceil(h) + ' hours left')}</div>`;
+}
 // status line used in Upcoming
 function dpStatusHtml(a){
   const ok = dpDone(a), t = DP_RECV[a.dp_status] ? `✅ ${DP_RECV[a.dp_status]}${dpWho(a)}` : ok ? `✅ DP via website · ${trL('bukti transfer ada', 'transfer proof uploaded')}` : a.dp_status === 'none' ? trL('⏳ Nunggu DP', '⏳ Waiting for DP') : trL('⏳ DP belum dicek', '⏳ DP not checked yet');
-  return `<div style="font-size:11.5px; margin-top:6px;${ok ? '' : ' color:#B0566A; font-weight:600;'}">${t}</div>${canManageAppt(a) ? `<button class="${ok ? 'btn-ghost' : 'btn-primary'} tap" data-dpopen="${a.id}" style="width:100%; margin-top:8px; padding:11px; font-size:12.5px;">${trL('Ubah status DP', 'Change DP status')}</button>` : ''}`;
+  return `<div style="font-size:11.5px; margin-top:6px;${ok ? '' : ' color:#B0566A; font-weight:600;'}">${t}</div>${ok ? '' : dpDue(a.dp_due_at)}${canManageAppt(a) ? `<button class="${ok ? 'btn-ghost' : 'btn-primary'} tap" data-dpopen="${a.id}" style="width:100%; margin-top:8px; padding:11px; font-size:12.5px;">${trL('Ubah status DP', 'Change DP status')}</button>` : ''}`;
 }
 // one place to change the DP of a booking: opens from Upcoming (chip or button) and from the black booked time on the schedule
 function dpSheet(a){
@@ -4107,15 +4117,19 @@ function dpSheet(a){
   const opt = (k, l) => `<button class="tap" data-dppick="${k}" aria-pressed="${cur === k}" style="display:flex; justify-content:space-between; align-items:center; width:100%; min-height:50px; margin-top:8px; padding:0 16px; border-radius:14px; font:inherit; font-size:14px; font-weight:600; border:1px solid ${cur === k ? (k === 'none' ? '#B0566A' : '#111') : 'var(--hairline)'}; background:${cur === k ? (k === 'none' ? '#B0566A' : '#111') : '#fff'}; color:${cur === k ? '#fff' : '#111'};"><span>${l}</span><span>${cur === k ? '✓' : ''}</span></button>`;
   ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--bg); width:100%; max-width:480px; border-radius:22px 22px 0 0; padding:18px 18px calc(22px + env(safe-area-inset-bottom));"><div class="row" style="justify-content:space-between; align-items:center;"><div class="title" style="font-size:17px;">${esc(a.client_name || 'Client')}</div><button class="tap" data-dpx aria-label="${trL('Tutup', 'Close')}" style="border:0; background:none; font-size:18px; color:var(--text); padding:8px;">✕</button></div>
     <div style="font-size:12px; color:var(--muted);">${dayLabel(a.appt_date)} · ${minToHM(a.start_min)} · ${esc(a.artist_name || '')}</div>
-    ${canManageAppt(a) ? `<div style="font-size:12.5px; font-weight:600; margin-top:16px;">${trL('Sudah DP?', 'Is the DP paid?')}</div>${opt('none', trL('Nunggu DP', 'Waiting for DP'))}${opt('ig', trL('Sudah DP, bukti di IG', 'Paid, proof on IG'))}${opt('website', trL('Sudah DP, lewat website', 'Paid, via website'))}${opt('personal', trL('Sudah DP, langsung ke nail artist', 'Paid to the nail artist'))}` : dpStatusHtml(a)}</div>`;
+    ${canManageAppt(a) ? `<div style="font-size:12.5px; font-weight:600; margin-top:16px;">${trL('Sudah DP?', 'Is the DP paid?')}</div>${opt('none', trL('Nunggu DP', 'Waiting for DP'))}${cur === 'none' ? dpDue(a.dp_due_at) + (isOwner && a.dp_due_at ? `<details style="margin-top:8px; font-size:12.5px;"><summary class="tap" style="cursor:pointer; padding:6px 0; font-weight:600;">${trL('Ubah batas DP', 'Change the deadline')}</summary><div class="row" style="gap:8px; align-items:center; margin-top:4px;"><input id="dpHrs" inputmode="numeric" value="${DP_HOURS}" aria-label="${trL('Jam', 'Hours')}" style="width:70px; font-size:16px; text-align:center;"><span style="flex:1;">${trL('jam dari sekarang', 'hours from now')}</span><button class="btn-primary tap" data-dphrs style="padding:10px 16px;">${trL('Simpan', 'Save')}</button></div><label class="row" style="gap:8px; align-items:center; margin-top:8px;"><input type="checkbox" id="dpDef" style="width:auto;"><span>${trL('Pakai juga untuk booking berikutnya', 'Use it for the next bookings too')}</span></label></details>` : '') : ''}${opt('ig', trL('Sudah DP, bukti di IG', 'Paid, proof on IG'))}${opt('website', trL('Sudah DP, lewat website', 'Paid, via website'))}${opt('personal', trL('Sudah DP, langsung ke nail artist', 'Paid to the nail artist'))}` : dpStatusHtml(a)}</div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', async e => { if (e.target === ov || e.target.closest('[data-dpx]')) return ov.remove();
+    const hb = e.target.closest('[data-dphrs]'); if (hb){ hb.disabled = true; const { error } = await sb.rpc('ngd_dp_due_set', { p_id: a.id, p_hours: +ov.querySelector('#dpHrs').value.replace(/\D/g, '') || 0, p_default: ov.querySelector('#dpDef').checked }); hb.disabled = false; if (error) return alert(error.message); ov.remove(); return loadAppts(); }
     const b = e.target.closest('[data-dppick]'); if (!b) return; if (b.dataset.dppick === cur) return ov.remove();
     ov.querySelectorAll('[data-dppick]').forEach(x => x.disabled = true); const { error } = await sb.rpc('ngd_set_dp', { p_id: a.id, p_status: b.dataset.dppick });
     if (error){ ov.querySelectorAll('[data-dppick]').forEach(x => x.disabled = false); return alert(error.message); } ov.remove(); await loadAppts(); renderBkMonth(); });
 }
 document.addEventListener('click', e => { const o = e.target.closest('[data-dpopen]'), q = e.target.closest('[data-dpslot]'); let a = null;
   if (o) a = APPTS.find(x => x.id === o.dataset.dpopen); else if (q) a = bkApptAt(...q.dataset.dpslot.split('|')); if (a) dpSheet(a); });
+document.addEventListener('click', async e => { const b = e.target.closest('[data-dpslotok]'); if (!b) return; const o = DPSLOTS.find(x => x.id === b.dataset.dpslotok); if (!o) return; b.disabled = true; const rest = dpBare(o.label);
+  const { error } = await sb.rpc('ngd_set_slot_note', { p_artist: o.artist_id, p_date: o.date, p_time: minToHM(o.start).replace('.', ':'), p_label: GOT_DP + (rest ? ' · ' + rest : '') }); if (error){ b.disabled = false; return alert(error.message); } await loadAppts(); renderBkMonth(); });
+setInterval(() => { if (APPTS.some(a => a.dp_due_at) || DPSLOTS.length) keepScroll(() => { renderBkRequests(); renderBkUpcoming(); }); }, 300000); // keep the time left up to date
 const bkApptAt = (date, start) => APPTS.find(x => x.status === 'confirmed' && x.appt_date === date && x.artist_id === document.getElementById('bkSchArtist').value && minToHM(x.start_min).replace('.', ':') === start.replace('.', ':'));
 // big choice buttons used in the DP check list
 function dpPickerHtml(a){
@@ -4244,10 +4258,12 @@ async function loadAppts(){
   const { data } = await sb.from('ngd_appointments').select('*').gte('appt_date', todayISO()).eq('draft', false).order('appt_date').order('start_min');
   const now = new Date();
   APPTS = (data||[]).map(a => (a.status === 'awaiting_dp' && a.hold_until && new Date(a.hold_until) <= now) ? {...a, status:'expired'} : a);
+  { const r = await sb.rpc('ngd_dp_slots'); if (!r.error && r.data){ DPSLOTS = r.data.slots || []; DP_HOURS = r.data.hours || 12; } }
   loadWaitlist(); loadCancelLog();
   keepScroll(() => { renderBkRequests(); renderBkUpcoming(); if (document.getElementById('homeGreet')) renderHome(); });
   if (BK_MDATA.length && document.getElementById('bkMonth')) drawBkMonth(); // booked times open the DP sheet
-  const pend = APPTS.filter(a => canManageAppt(a) && (a.status === 'awaiting_approval' || a.status === 'awaiting_dp')).length;
+  const soon = x => x && new Date(x) - Date.now() <= 6 * 36e5;
+  const pend = APPTS.filter(a => canManageAppt(a) && (a.status === 'awaiting_approval' || a.status === 'awaiting_dp' || (a.status === 'confirmed' && soon(a.dp_due_at)))).length + DPSLOTS.filter(o => soon(o.due)).length;
   const nb = document.querySelector('.navbtn[data-key="calendar"]');
   if (nb){ let d = nb.querySelector('.navdot'); if (pend && !d){ nb.insertAdjacentHTML('beforeend', '<span class="navdot" style="position:absolute; top:6px; right:10px; width:7px; height:7px; border-radius:50%; background:#B0566A;"></span>'); nb.style.position='relative'; } if (!pend && d) d.remove(); }
 }
@@ -4273,7 +4289,7 @@ function renderBkRequests(){
       ${a.status==='awaiting_dp' ? `<div style="font-size:10px; color:var(--muted); margin-top:4px;">No proof yet. Approve only if the DP already arrived (e.g. sent via DM).</div>` : ''}
     </div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No requests.</div>';
   const noDp = APPTS.filter(a => canManageAppt(a) && a.status === 'confirmed' && !dpDone(a))
-    .sort((x,y) => (x.dp_status === 'none' ? 0 : 1) - (y.dp_status === 'none' ? 0 : 1) || (x.appt_date < y.appt_date ? -1 : x.appt_date > y.appt_date ? 1 : x.start_min - y.start_min));
+    .sort((x,y) => (x.dp_status === 'none' ? 0 : 1) - (y.dp_status === 'none' ? 0 : 1) || new Date(x.dp_due_at || 8e15) - new Date(y.dp_due_at || 8e15) || (x.appt_date < y.appt_date ? -1 : x.appt_date > y.appt_date ? 1 : x.start_min - y.start_min));
   if (noDp.length){
     const nNone = noDp.filter(a => a.dp_status === 'none').length;
     el.innerHTML += `<div style="margin-top:18px; padding-top:12px; border-top:2px solid var(--text);">
@@ -4282,9 +4298,10 @@ function renderBkRequests(){
       <div data-info style="font-size:10.5px; color:var(--muted); margin-top:3px;">DP proof came by DM? Tap “✓ DP via IG”.</div></div>` +
       noDp.map(a => `<div style="border-top:1px solid var(--hairline); padding:10px 0;">
         <div class="row" style="justify-content:space-between;"><b style="font-weight:600; font-size:13px;">${esc(a.client_name||'Client')}</b><span class="tag" style="${a.dp_status === 'none' ? 'background:#B0566A; color:#fff;' : ''}">${a.dp_status === 'none' ? 'Belum DP' : 'Not checked'}</span></div>
-        ${apptLine(a)}${dpPickerHtml(a)}</div>`).join('');
+        ${apptLine(a)}${dpDue(a.dp_due_at)}${dpPickerHtml(a)}${a.dp_due_at && new Date(a.dp_due_at) <= new Date() ? `<button class="btn-ghost tap" data-bkcancel="${a.id}" style="width:100%; margin-top:6px; padding:9px; font-size:12px;">${trL('Batalkan booking', 'Cancel booking')}</button>` : ''}</div>`).join('');
   }
-  bkMainCount('req', list.length + noDp.length, true);
+  if (DPSLOTS.length) el.innerHTML += `<div style="margin-top:18px; padding-top:12px; border-top:2px solid var(--text);"><div style="font-size:13px; font-weight:600;">${trL('Slot nunggu DP', 'Times waiting for DP')}</div></div>` + DPSLOTS.map(o => `<div style="border-top:1px solid var(--hairline); padding:10px 0;"><b style="font-weight:600; font-size:13px;">${esc(o.client || dpBare(o.label) || 'Client')}</b><div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${dayLabel(o.date)} · ${minToHM(o.start)} · ${esc(o.artist)}</div>${dpDue(o.due)}<button class="btn-primary tap" data-dpslotok="${o.id}" style="width:100%; margin-top:8px; padding:10px; font-size:12px;">${trL('✓ DP sudah masuk', '✓ DP received')}</button></div>`).join('');
+  bkMainCount('req', list.length + noDp.length + DPSLOTS.length, true);
   el.querySelectorAll('.bkProof').forEach(async box => {
     const { data } = await sb.storage.from(DP_BUCKET).createSignedUrl(box.dataset.proof, 3600);
     box.innerHTML = data ? `<a href="${data.signedUrl}" target="_blank"><img src="${data.signedUrl}" style="max-width:140px; max-height:180px; border-radius:10px; border:1px solid var(--hairline); display:block;"></a><div style="font-size:10px; color:var(--muted); margin-top:2px;">Tap to enlarge</div>` : '<span style="font-size:11px; color:#B0566A;">Could not load proof</span>';
@@ -5287,6 +5304,8 @@ function npAuto(){
 }
 const NP_FU = { done:['Sudah','Done'], partly:['Sebagian','Partly'], not_yet:['Belum','Not yet'] };
 const npT = (id, en) => currentLang === 'id' ? id : en;
+// the owner's copy of a team announcement says who it was for
+const npFor = x => x.data && x.data.for ? npT('Ini announcement untuk ' + x.data.for.id + '.', 'This announcement is for ' + x.data.for.en + '.') : '';
 function npForm(d){
   const f = d.form, a = d.answer; if (!f) return '';
   const lab = t => `<div style="font-size:12.5px; font-weight:600; margin:14px 0 5px; line-height:1.45;">${t}</div>`;
@@ -5315,7 +5334,7 @@ function npShow(x){
     ${d.button && !(d.form && !d.answer) ? `<button class="btn-primary tap" data-npgo="${esc(d.go || 'home')}" style="width:100%; padding:13px; border-radius:12px;">${esc(d.button)}</button>` : ''}
     ${needAck ? `<div data-npackhint style="font-size:11.5px; color:var(--muted); text-align:center; margin:6px 0 8px;">${npT('Scroll sampai bawah dulu ya.', 'Scroll to the bottom first.')}</div><button class="btn-primary tap" data-npack disabled style="width:100%; padding:13px; border-radius:12px; opacity:.45;">${esc(d.ack_label || npT('Oke, aku sudah baca dan mengerti', 'OK, I have read and understood'))}</button>` : ''}
     ${needAck ? '' : `<button class="tap" data-npx style="display:block; width:100%; border:0; background:none; padding:12px 0 6px; font:500 13px Montserrat,sans-serif; color:#111; cursor:pointer;">${d.form && !d.answer ? npT('Isi nanti', 'Fill in later') : npT('Tutup', 'Close')}</button>`}
-    <div style="text-align:center; font-size:11px; color:var(--muted); margin-top:4px;">${currentLang === 'id' ? 'Bisa dibuka lagi dari 🔔 Notifications.' : 'You can open this again from 🔔 Notifications.'}</div></div>`;
+    ${npFor(x) ? `<div style="background:#FFF7EF; border-radius:14px; padding:11px 14px; font-size:12.5px; font-weight:600; text-align:center; margin:4px 0 8px;">${esc(npFor(x))}</div>` : ''}<div style="text-align:center; font-size:11px; color:var(--muted); margin-top:4px;">${currentLang === 'id' ? 'Bisa dibuka lagi dari 🔔 Notifications.' : 'You can open this again from 🔔 Notifications.'}</div></div>`;
   document.body.appendChild(ov);
   if (needAck) { const dlg = ov.firstElementChild, ab = ov.querySelector('[data-npack]');
     const chk = () => { if (dlg.scrollTop + dlg.clientHeight >= dlg.scrollHeight - 12) { ab.disabled = false; ab.style.opacity = ''; const h = ov.querySelector('[data-npackhint]'); if (h) h.style.visibility = 'hidden'; } };
@@ -5394,7 +5413,7 @@ document.getElementById('bellBtn').onclick = async () => {
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
     ${NOTIFS.length ? NOTIFS.map(x => `<div ${NL_KINDS.test(x.kind || '') ? `class="tap" role="button" tabindex="0" data-nplate="${x.id}"` : ''} style="border-top:1px solid var(--hairline); padding:9px 0; ${NL_KINDS.test(x.kind || '') ? 'cursor:pointer; ' : ''}${x.read_at ? 'opacity:.6;' : ''}">
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc((x.data && x.data.i18n && (x.data.i18n[currentLang] || {}).title) || x.title)}</div>
-      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
+      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${npFor(x) ? `<div style="font-size:11px; font-weight:600; margin-top:3px;">${esc(npFor(x))}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
