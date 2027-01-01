@@ -4678,6 +4678,29 @@ function bkBetter(date, time, dur){
   if (f.takes.length){ const l = same.filter(x => !x.takes.length).slice(0, 3); return l.length ? { why: trL('Tanpa menutup slot lain:', 'Without closing another slot:'), list: l } : null; }
   return null;
 }
+// a crossed-out time that holds a client (not press-on / training / day off / a plain note)
+const bkIsClientSlot = sl => !!sl.client_id || (!!sl.label && !/^(Same session as |📝|🌿|📚)/.test(sl.label) && !/· cancelled$/.test(sl.label) && !BLOCK_REASONS.some(r => sl.label.startsWith(r)));
+function bkCancelSlot(x){
+  const ov = document.createElement('div'); ov.id = 'cxSlot'; ov.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(17,17,17,.35); display:flex; align-items:flex-end; justify-content:center;';
+  const opt = (v, t, d, on) => `<label class="row" style="gap:10px; border:1px solid var(--hairline); border-radius:14px; padding:12px; margin-top:8px; align-items:flex-start;"><input type="radio" name="csk" value="${v}" ${on ? 'checked' : ''} style="width:auto; margin-top:2px;"><span style="flex:1;"><b style="font-size:13px;">${t}</b><br><span style="font-size:11px; color:var(--muted);">${d}</span>${v === 'dp' ? '<input id="csDp" type="number" inputmode="numeric" placeholder="DP Rp" value="100000" style="margin-top:8px; font-size:16px;">' : ''}</span></label>`;
+  ov.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--bg); width:100%; max-width:480px; border-radius:22px 22px 0 0; padding:18px 18px calc(22px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto;">
+    <div class="row" style="justify-content:space-between; align-items:center;"><b style="font-size:16px; font-weight:600;">${trL('Batalkan booking', 'Cancel booking')} · ${esc(x.name)}</b><button class="tap" data-csx aria-label="${trL('Tutup', 'Close')}" style="border:0; background:none; font-size:18px; color:var(--text); padding:8px;">✕</button></div>
+    <div style="font-size:12px; color:var(--muted);">${dayLabel(x.date)} · ${x.time.replace(':', '.')} · ${esc(x.who)}</div>
+    ${opt('none', trL('DP tidak hangus', 'DP not forfeited'), trL('Belum DP, atau DP dikembalikan.', 'No DP yet, or the DP is returned.'), x.wait)}${opt('dp', trL('DP hangus', 'DP forfeited'), trL('Dibagi 50% studio, 50% nail artist.', 'Split 50% studio, 50% nail artist.'), false)}
+    ${causeHtml('cs')}<button class="btn-primary tap" data-csok style="width:100%; margin-top:14px; padding:13px;">${trL('Batalkan & buka jamnya', 'Cancel & open the time')}</button></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', async e => {
+    if (e.target === ov || e.target.closest('[data-csx]')) return ov.remove();
+    const ok = e.target.closest('[data-csok]'); if (!ok) return;
+    const k = (ov.querySelector('input[name=csk]:checked') || {}).value, dp = +ov.querySelector('#csDp').value || 0, cause = (ov.querySelector('input[name=csCause]:checked') || {}).value;
+    if (!k) return alert(trL('Pilih dulu: DP hangus atau tidak.', 'Choose first: is the DP forfeited?')); if (k === 'dp' && dp <= 0) return alert(trL('Isi jumlah DP-nya.', 'Enter the DP amount.'));
+    if (!cause) return alert(trL('Pilih alasannya: dari nail artist, klien, atau lainnya.', 'Choose the reason: nail artist, client or other.'));
+    if (!confirm(trL(`Batalkan booking ${x.name}? `, `Cancel ${x.name}'s booking? `) + (k === 'dp' ? trL(`DP Rp ${rupiah(dp)} hangus. `, `The DP of Rp ${rupiah(dp)} is forfeited. `) : '') + trL('Jamnya terbuka lagi untuk klien lain.', 'The time opens again for other clients.'))) return;
+    ok.disabled = true; const { data, error } = await sb.rpc('ngd_cancel_slot', { p_artist: x.artist, p_date: x.date, p_time: x.time, p_forfeit: k === 'dp', p_dp: k === 'dp' ? dp : 0, p_cause: cause, p_note: ov.querySelector('#csNote').value });
+    if (error){ ok.disabled = false; return alert(error.message); }
+    ov.remove(); renderBkMonth(); loadAppts(); reloadCal(); alert(trL('Dibatalkan. Jam yang terbuka lagi: ', 'Cancelled. Open again: ') + (data.opened || []).join(', '));
+  });
+}
 function bkToggle(date, time, open, pre){
   const who = bkArtistName(), when = `${dayLabel(date)} ${time.replace(':','.')}`;
   const partners = bkPartners(date, time, open);
@@ -4700,6 +4723,7 @@ function bkToggle(date, time, open, pre){
     ${open && !trOnly && !/^Same session as /.test(curNote) ? `<button class="btn-primary tap" id="bkToBooking" style="width:100%; margin-top:12px;">📋 Add booking details</button>
       <div style="font-size:10.5px; color:var(--muted); margin-top:4px; text-align:center;">Services, duration &amp; DP for ${curSlot.client_id ? esc((clients.find(c => c.id === curSlot.client_id) || {}).name || 'this client') : 'this time'} — it becomes a full booking (black).</div>` : ''}
     ${open && !TRN && !/^Same session as /.test(curNote) && (isWaitDp(curNote) || curSlot.client_id) ? `<button class="${isWaitDp(curNote) ? 'btn-primary' : 'btn-ghost'} tap" id="bkDpFlip" style="width:100%; margin-top:10px;">${isWaitDp(curNote) ? trL('✓ DP sudah masuk', '✓ DP received') : WAIT_DP}</button>` : ''}
+    ${open && !TRN && bkIsClientSlot(curSlot) ? `<button class="btn-ghost tap" id="bkCxSlot" style="width:100%; margin-top:10px; color:#B0566A; border-color:#B0566A;">${trL('Batalkan booking', 'Cancel booking')}</button>` : ''}
     ${open && !trOnly ? `<div style="font-size:12px; font-weight:600; margin:10px 0 6px;">Note</div>
       <div class="row" style="gap:6px; flex-wrap:wrap;">${BLOCK_REASONS.map(r => `<button class="pill tap" data-notereason="${esc(r)}" style="font-size:11.5px; padding:6px 10px;">${esc(r)}</button>`).join('')}</div>${TRN ? '' : '<div id="bkTrBox"></div>'}
       <input id="bkEditNote" value="${esc(curNote)}" placeholder="Write a note — e.g. press-on order, training, client name" style="width:100%; margin-top:8px; font-size:12.5px;">
@@ -4720,12 +4744,13 @@ function bkToggle(date, time, open, pre){
       <div class="row" style="gap:6px; flex-wrap:wrap;" id="bkLeave">${bkLeaveOpts(time).map(t => `<button class="pill tap" data-leave="${t}" style="font-size:11.5px; padding:6px 10px;${(curSlot.until || time) === t ? ' background:#111; color:#fff; border-color:#111;' : ''}">${t === time ? 'At ' + t.replace(':','.') : t.replace(':','.')}</button>`).join('')}</div></div>` : ''}
     ${partners.length && !trView ? `<label class="row" style="gap:8px; align-items:flex-start; margin-top:12px; padding:10px; background:var(--tint); border-radius:12px; font-size:12px;"><input type="checkbox" id="bkAlsoPair" style="width:auto; margin-top:2px;" ${!open || partners.every(p => p.label === 'Same session as ' + time.replace(':','.')) ? 'checked' : ''}>
       <span>Also ${open ? 'open' : 'close'} <b>${partners.map(p => p.time.replace(':','.')).join(' & ')}</b>?<br><span style="color:var(--muted); font-size:11px;">Same session as ${time.replace(':','.')}.</span></span></label>` : ''}
-    <div class="row" style="gap:8px; margin-top:16px;"><button class="btn-ghost tap" id="bkTgCancel" style="flex:1;">${trView ? 'OK' : 'Cancel'}</button><button class="${trOnly ? 'btn-ghost' : 'btn-primary'} tap" id="bkTgOk" style="flex:1;${trView ? ' display:none;' : ''}">${open ? 'Open' : 'Close'}</button></div></div>`;
+    <div class="row" style="gap:8px; margin-top:16px;"><button class="btn-ghost tap" id="bkTgCancel" style="flex:1;">${trView ? 'OK' : open ? trL('Kembali', 'Back') : 'Cancel'}</button><button class="${trOnly ? 'btn-ghost' : 'btn-primary'} tap" id="bkTgOk" style="flex:1;${trView ? ' display:none;' : ''}">${open ? 'Open' : 'Close'}</button></div></div>`;
   const openY = window.scrollY;
   document.body.appendChild(ov);
   const close = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ov.remove(); window.scrollTo(0, openY); bkToAnchor(); };
   ov.addEventListener('click', e => { if (e.target === ov) close(); });
   { const tb = ov.querySelector('#bkToBooking'); if (tb) tb.onclick = () => { const c = clients.find(x => x.id === curSlot.client_id); close(); bkToggle(date, time, false, { sel: c ? { type:'client', id:c.id, label:c.name } : null, wait: isWaitDp(curNote), detail:true }); }; }
+  { const cb = ov.querySelector('#bkCxSlot'); if (cb) cb.onclick = () => { const c = clients.find(x => x.id === curSlot.client_id), a = document.getElementById('bkSchArtist').value; close(); bkCancelSlot({ artist: a, who, date, time, name: c ? c.name : dpBare(curNote).split(' · ')[0] || 'Client', wait: isWaitDp(curNote) }); }; }
   { const fb = ov.querySelector('#bkDpFlip'); if (fb) fb.onclick = async () => { fb.disabled = true; const rest = dpBare(curNote);
     const { error } = await sb.rpc('ngd_set_slot_note', { p_artist: document.getElementById('bkSchArtist').value, p_date: date, p_time: time, p_label: (isWaitDp(curNote) ? GOT_DP : WAIT_DP) + (rest ? ' · ' + rest : '') });
     if (error){ fb.disabled = false; return alert(error.message); } close(); renderBkMonth(); }; }
@@ -5035,7 +5060,7 @@ const CAUSE_L = { artist:'From the nail artist', client:'From the client', other
 function causeHtml(pfx){
   return `<div style="font-size:10.5px; color:var(--muted); margin-top:12px;">Reason (team only)</div>
     <div class="row" style="gap:6px; margin-top:5px;">${Object.entries(CAUSE_L).map(([v, l]) => `<label style="flex:1; font-size:11.5px; font-weight:600; padding:9px 6px; border:1px solid var(--hairline); border-radius:10px; display:flex; gap:5px; align-items:center; justify-content:center;"><input type="radio" name="${pfx}Cause" value="${v}" style="width:auto; margin:0;">${l.replace('From the ', '')}</label>`).join('')}</div>
-    <textarea id="${pfx}Note" placeholder="Team note (optional) — e.g. Nayla sick, client's child sick" style="margin-top:6px; min-height:44px;"></textarea>`;
+    <textarea id="${pfx}Note" placeholder="Team note (optional) — e.g. Nayla sick, client's child sick" style="width:100%; margin-top:6px; min-height:44px;"></textarea>`;
 }
 function bkReschedHist(a){
   const h = Array.isArray(a.reschedules) ? a.reschedules : []; if (!h.length) return '';
