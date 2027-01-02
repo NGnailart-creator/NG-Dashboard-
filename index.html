@@ -5438,7 +5438,7 @@ document.getElementById('bellBtn').onclick = async () => {
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
     ${NOTIFS.length ? NOTIFS.map(x => `<div ${NL_KINDS.test(x.kind || '') ? `class="tap" role="button" tabindex="0" data-nplate="${x.id}"` : ''} style="border-top:1px solid var(--hairline); padding:9px 0; ${NL_KINDS.test(x.kind || '') ? 'cursor:pointer; ' : ''}${x.read_at ? 'opacity:.6;' : ''}">
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc((x.data && x.data.i18n && (x.data.i18n[currentLang] || {}).title) || x.title)}</div>
-      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${npFor(x) ? `<div style="font-size:11px; font-weight:600; margin-top:3px;">${esc(npFor(x))}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
+      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${npFor(x) ? `<div style="font-size:11px; font-weight:600; margin-top:3px;">${esc(npFor(x))}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter|presson)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
@@ -6308,6 +6308,7 @@ document.addEventListener('click', async e => {
     const k = rt.dataset.nproute;
     if (k === 'model_eval') return ngHub('eval');
     if (/^daily_plan/.test(k)) return ngHub('plan');
+    if (/^presson/.test(k)) { PO_SEL = null; await poLoad(); return poPop(); }
     const nb = document.querySelector('.navbtn[data-key="review"]'); if (nb) nb.click();
   }
 });
@@ -6606,6 +6607,121 @@ document.addEventListener('click', async e => {
   paper.classList.add('lbSent');
   setTimeout(() => { LB = { kind: null, topic: null, about: null }; lbLoad().then(() => { const p2 = document.getElementById('lbPaper'); if (p2) p2.insertAdjacentHTML('afterbegin', `<div style="background:#fff; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:10px;">💌 ${ct('Terkirim ke owner. Terima kasih!', 'Sent to the owner. Thank you!')}</div>`); }); }, 900);
 });
+
+// ----- Press-on orders (artist, Falah, owner) -----
+let PO = null, PO_SEL = null, PO_URLS = {};
+const PO_ST = ['new','confirmed','in_progress','done','sent','cancelled'];
+const poStName = s => ({ new: ct('Baru', 'New'), confirmed: ct('Dikonfirmasi', 'Confirmed'), in_progress: ct('Sedang dibuat', 'In progress'), done: ct('Selesai', 'Done'), sent: ct('Dikirim', 'Sent'), cancelled: ct('Batal', 'Cancelled') })[s] || s;
+const poDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
+const poRp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+const poShape = s => ({ round: 'Round/oval', square: 'Square', almond: 'Almond', stiletto: 'Stiletto', coffin: 'Coffin' })[s] || s;
+const poLen = l => l === 'plus' ? '+ (extra long)' : String(l || '').toUpperCase();
+async function poLoad(){
+  if (!['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)) return;
+  const { data, error } = await sb.rpc('ngd_presson_team_list'); if (error) return;
+  PO = data || []; poHome(); poCleanup();
+  if (document.getElementById('poPop')) poDraw();
+}
+function poHome(){
+  const home = document.getElementById('page-home'); if (!home || !PO) return;
+  let card = document.getElementById('poCard');
+  const open = PO.filter(o => !['sent','cancelled'].includes(o.status));
+  if (!open.length) { card && card.remove(); return; }
+  if (!card) { const a = document.getElementById('hubCard') || document.getElementById('ciCard'); (a || home.firstElementChild).insertAdjacentHTML(a ? 'afterend' : 'beforebegin', '<div class="card" id="poCard"></div>'); card = document.getElementById('poCard'); }
+  const fresh = open.filter(o => o.status === 'new').length;
+  const next = open.filter(o => ['new','confirmed','in_progress'].includes(o.status)).sort((a, b) => String(a.make_date).localeCompare(String(b.make_date)))[0];
+  card.innerHTML = `<div class="eyebrow">💅 ${ct('Order press-on', 'Press-on orders')}</div>
+    <div style="font-size:12.5px; margin-top:6px;">${ct(`${open.length} aktif`, `${open.length} active`)}${fresh ? ` · <b>${ct(`${fresh} baru`, `${fresh} new`)}</b>` : ''}${next ? `<div style="font-size:11px; color:var(--muted);">${ct('Berikutnya', 'Next')}: ${esc(next.code)} · ${ct('buat', 'make')} ${poDate(next.make_date)} · ${ct('siap', 'due')} ${poDate(next.due_date)}</div>` : ''}</div>
+    <button class="btn-primary tap" data-poopen style="width:100%; margin-top:10px; padding:11px; font-size:12px;">${ct('Buka order press-on', 'Open press-on orders')}</button>`;
+}
+function poPop(){
+  document.getElementById('poPop')?.remove();
+  const ov = document.createElement('div'); ov.id = 'poPop';
+  ov.style.cssText = 'position:fixed; inset:0; background:rgba(17,17,17,.45); z-index:94; display:flex; align-items:flex-end; justify-content:center;';
+  ov.innerHTML = '<div id="poIn" style="background:var(--bg,#fff); width:100%; max-width:560px; border-radius:20px 20px 0 0; padding:18px 16px 28px; height:90vh; overflow:auto;"></div>';
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-pox]')) ov.remove(); });
+  document.body.appendChild(ov); poDraw();
+}
+async function poUrl(path){
+  if (!path) return null; if (PO_URLS[path]) return PO_URLS[path];
+  const { data } = await sb.storage.from('ngd-presson').createSignedUrl(path, 3600);
+  return (PO_URLS[path] = data && data.signedUrl);
+}
+function poDraw(){
+  const el = document.getElementById('poIn'); if (!el || !PO) return;
+  const o = PO_SEL && PO.find(x => x.id === PO_SEL);
+  const top = `<div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px;"><div class="eyebrow">💅 ${ct('Order press-on', 'Press-on orders')}</div><button class="pill tap" ${o ? 'data-poback' : 'data-pox'}>${o ? '← ' + ct('Daftar', 'List') : '✕'}</button></div>`;
+  if (!o) {
+    el.innerHTML = top + (PO.length ? PO.map(x => `<button class="tap" data-posel="${x.id}" style="display:block; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--hairline); padding:11px 2px; font:inherit; color:inherit;">
+      <div class="row" style="justify-content:space-between; gap:8px;"><b style="font-size:13px;">${esc(x.code)} · ${esc(x.name)}</b><span class="pill${x.status === 'new' ? ' active' : ''}" style="font-size:10.5px;">${poStName(x.status)}</span></div>
+      <div style="font-size:11px; color:var(--muted);">${esc(x.artist)} · ${ct('buat', 'make')} ${poDate(x.make_date)} · ${ct('siap', 'due')} ${poDate(x.due_date)} · ${poRp(x.total)}${(x.msgs || []).length && x.msgs[x.msgs.length - 1].me ? ' · 💬' : ''}</div></button>`).join('') : `<p style="font-size:12.5px; color:var(--muted);">${ct('Belum ada order.', 'No orders yet.')}</p>`);
+    return;
+  }
+  const sz = s => [1,2,3,4,5].map(f => o.sizes[s + f]).join(' · ') + ' mm';
+  const a = o.address || {};
+  const rows = [
+    [ct('Artist', 'Artist'), o.artist], ['Instagram', `<a href="https://ig.me/m/${encodeURIComponent(o.instagram)}" target="_blank" rel="noopener">@${esc(o.instagram)}</a>`],
+    ['WhatsApp', `<a href="https://wa.me/${esc(String(o.whatsapp).replace(/^0/, '62'))}" target="_blank" rel="noopener">${esc(o.whatsapp)}</a> · ${ct('hubungi via', 'contact via')} ${esc(o.contact_via)}`],
+    [ct('Pilihan', 'Offer'), esc(o.offer === 'custom_size' ? 'Custom shape & size' : o.offer) + (o.design ? ' · ' + esc(o.design) + (o.design_level ? ' ' + esc(o.design_level) : '') : '')],
+    [ct('Bentuk', 'Shape'), poShape(o.shape) + ' · ' + poLen(o.length)], [ct('Kiri', 'Left'), sz('l')], [ct('Kanan', 'Right'), sz('r')],
+    [ct('Lem & alat', 'Glue & tools'), o.tools ? ct('Upgrade', 'Upgrade') : ct('Dasar', 'Basic')],
+    [ct('Terima', 'Receive'), o.receive === 'studio' ? ct('Di studio (manicure + pasang)', 'At studio (manicure + glue-on)') : ct('Dikirim', 'Delivery') + `<div style="font-size:11px; color:var(--muted);">${esc([a.name, a.phone, a.street, a.town, a.postcode].filter(Boolean).join(', '))}</div>`],
+    [ct('Siap tanggal', 'Due'), poDate(o.due_date)], [ct('Catatan', 'Notes'), esc(o.notes || '—')],
+    [ct('Kartu klien', 'Client card'), o.client_id ? ct('Terhubung ✓', 'Linked ✓') : ct('Belum ada (klien baru)', 'None yet (new client)')]
+  ].map(([k, v]) => `<div class="row" style="justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid var(--hairline); font-size:12.5px;"><span style="color:var(--muted); flex:none;">${k}</span><span style="text-align:right;">${v}</span></div>`).join('');
+  const price = (o.price || []).map(x => `<div class="row" style="justify-content:space-between; font-size:12px; padding:3px 0;"><span>${esc(x.id || x.en)}</span><span>${x.amount ? poRp(x.amount) : '—'}</span></div>`).join('');
+  const gone = !!o.photos_deleted_at;
+  const coinL = [ct('4 jari kiri', 'Left 4'), ct('Jempol kiri', 'Left thumb'), ct('4 jari kanan', 'Right 4'), ct('Jempol kanan', 'Right thumb')];
+  el.innerHTML = top + `<div style="font-size:20px; letter-spacing:.14em;">${esc(o.code)}</div><div style="font-size:13px; margin-bottom:8px;">${esc(o.name)}</div>
+    <div class="row" style="gap:6px; flex-wrap:wrap; margin-bottom:10px;">${PO_ST.map(s => `<button class="pill tap${o.status === s ? ' active' : ''}" data-post="${s}" style="font-size:11px;">${poStName(s)}</button>`).join('')}</div>
+    <div class="card" style="margin:0 0 10px; padding:12px;"><div style="font-size:11px; color:var(--muted);">${ct('Hari pembuatan (1 sesi di jadwal)', 'Making day (1 session in the schedule)')}</div>
+      <div class="row" style="gap:8px; align-items:center; margin-top:6px;"><input type="date" id="poMake" value="${o.make_date || ''}" max="${o.due_date}" style="flex:1; padding:9px; border:1px solid var(--hairline); border-radius:10px; font:inherit;"><button class="btn-primary tap" data-pomove style="padding:10px 14px; font-size:12px;">${ct('Pindah', 'Move')}</button></div>
+      <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">${ct('Harus sebelum', 'Must be before')} ${poDate(o.due_date)}</div></div>
+    ${rows}
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--ink, #111);">${price}<div class="row" style="justify-content:space-between; font-weight:600; font-size:13px; padding-top:4px;"><span>Total</span><span>${poRp(o.total)}</span></div><div class="row" style="justify-content:space-between; font-size:12px;"><span>DP</span><span>${poRp(o.dp)}</span></div></div>
+    <div class="eyebrow" style="margin-top:14px;">📷 ${ct('Foto', 'Photos')}</div>
+    ${gone ? `<p style="font-size:11.5px; color:var(--muted);">${ct('Foto sudah dihapus otomatis (sudah di-backup).', 'Photos were deleted automatically (already backed up).')}</p>` : `<div id="poPhotos" style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:6px;">${(o.coins || []).map((p, i) => `<a data-poimg="${esc(p)}" target="_blank" rel="noopener" style="display:block; aspect-ratio:1; background:var(--hairline); border-radius:8px; overflow:hidden; position:relative;"><span style="position:absolute; bottom:2px; left:4px; font-size:9px; color:#fff; text-shadow:0 0 3px #000;">${coinL[i]}</span></a>`).join('')}</div>
+      ${(o.refs_full || []).map(r => `<div class="row" style="gap:8px; margin-top:8px; align-items:flex-start;">${r.path ? `<a data-poimg="${esc(r.path)}" target="_blank" rel="noopener" style="flex:none; width:72px; height:72px; background:var(--hairline); border-radius:8px; overflow:hidden; display:block;"></a>` : ''}<div style="font-size:12px;">${esc(r.note || '')}</div></div>`).join('')}
+      ${o.dp_proof ? `<div class="row" style="gap:8px; margin-top:8px; align-items:center;"><a data-poimg="${esc(o.dp_proof)}" target="_blank" rel="noopener" style="flex:none; width:72px; height:72px; background:var(--hairline); border-radius:8px; overflow:hidden; display:block;"></a><div style="font-size:12px;">${ct('Bukti DP', 'DP proof')}</div></div>` : ''}`}
+    <div class="eyebrow" style="margin-top:14px;">💬 ${ct('Chat dengan klien', 'Chat with the client')}</div>
+    <div style="display:flex; flex-direction:column; gap:6px; margin:6px 0;">${(o.msgs || []).map(m => `<div style="max-width:82%; padding:7px 10px; border-radius:12px; font-size:12.5px; ${m.me ? 'background:var(--hairline); align-self:flex-start;' : 'background:#111; color:#fff; align-self:flex-end;'}"><div style="font-size:9.5px; opacity:.7;">${esc(m.who || '')} · ${new Date(m.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>${esc(m.body)}</div>`).join('') || `<div style="font-size:11.5px; color:var(--muted);">${ct('Belum ada pesan.', 'No messages yet.')}</div>`}</div>
+    <div class="row" style="gap:6px;"><input id="poMsg" placeholder="${ct('Tulis pesan untuk klien…', 'Write to the client…')}" style="flex:1; padding:10px; border:1px solid var(--hairline); border-radius:10px; font:inherit;"><button class="btn-primary tap" data-pomsg style="padding:10px 14px; font-size:12px;">${ct('Kirim', 'Send')}</button></div>
+    <div class="eyebrow" style="margin-top:14px;">🕘 ${ct('Riwayat', 'History')}</div>
+    <div style="font-size:11.5px; color:var(--muted);">${(o.history || []).slice().reverse().map(h => `<div style="padding:4px 0; border-top:1px dashed var(--hairline);">${new Date(h.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(h.by || '')} · ${esc(h.what)}</div>`).join('')}</div>`;
+  el.querySelectorAll('[data-poimg]').forEach(async a => { const u = await poUrl(a.dataset.poimg); if (u) { a.href = u; a.insertAdjacentHTML('afterbegin', `<img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`); } });
+}
+// photos: coin + reference photos go 5 days after done/sent; DP proofs from the 15th of the next month
+async function poCleanup(){
+  if (!PO) return; const now = new Date();
+  for (const o of PO) {
+    const paths = [];
+    if (!o.photos_deleted_at && ['done','sent','cancelled'].includes(o.status) && (now - new Date(o.updated_at)) > 5 * 864e5) paths.push(...(o.coins || []), ...(o.refs_full || []).map(r => r.path).filter(Boolean));
+    const c = new Date(o.created_at), dpAfter = new Date(c.getFullYear(), c.getMonth() + 1, 15);
+    const dpGo = o.dp_proof && now >= dpAfter && !o.photos_deleted_at;
+    if (dpGo) paths.push(o.dp_proof);
+    if (!paths.length) continue;
+    const { error } = await sb.storage.from('ngd-presson').remove(paths);
+    if (!error && (dpGo || !o.dp_proof) && paths.length) await sb.rpc('ngd_presson_photos_gone', { p_id: o.id });
+  }
+}
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-poopen]')) { PO_SEL = null; await poLoad(); return poPop(); }
+  const s = e.target.closest('[data-posel]'); if (s) { PO_SEL = s.dataset.posel; return poDraw(); }
+  if (e.target.closest('[data-poback]')) { PO_SEL = null; return poDraw(); }
+  const st = e.target.closest('[data-post]'); if (st && PO_SEL) {
+    if (st.dataset.post === 'cancelled' && !confirm(ct('Batalkan order ini? Slot di jadwal akan dibuka lagi.', 'Cancel this order? Its schedule slot opens again.'))) return;
+    const { error } = await sb.rpc('ngd_presson_set_status', { p_id: PO_SEL, p_status: st.dataset.post }); if (error) return alert(error.message); return poLoad();
+  }
+  if (e.target.closest('[data-pomove]') && PO_SEL) {
+    const d = document.getElementById('poMake').value; if (!d) return;
+    const { error } = await sb.rpc('ngd_presson_move', { p_id: PO_SEL, p_date: d }); if (error) return alert(error.message.replace(/^.*?: /, '')); return poLoad();
+  }
+  if (e.target.closest('[data-pomsg]') && PO_SEL) {
+    const inp = document.getElementById('poMsg'), v = inp.value.trim(); if (!v) return;
+    const { error } = await sb.rpc('ngd_presson_team_msg', { p_id: PO_SEL, p_body: v }); if (error) return alert(error.message); inp.value = ''; return poLoad();
+  }
+});
+if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)) { setTimeout(poLoad, 1600); setInterval(poLoad, 120000); }
 
 // Home nudge: late treatments the artist still needs to explain
 setTimeout(async () => {
