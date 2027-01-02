@@ -4498,10 +4498,14 @@ async function bkInstagram(){
   const { data, error } = await sb.rpc('ngd_team_month', { p_artist: artist.id, p_month: first });
   if (error) return alert(error.message);
   try { await loadLeaves(); } catch(e){ return alert(e.message); }
-  const colOf = x => (x.col ?? x.group ?? 0);
+  // a column = one session (group); col is only the dashboard's display column, -1 = extra time outside the sessions
+  const colOf = x => (x.group ?? x.col ?? 0);
   const todayStr = todayISO();
   // only days clients can still book (from tomorrow)
-  const days = (data||[]).map(d => ({ ...d, slots: (d.slots||[]).filter(x => colOf(x) >= 0) })).filter(d => d.slots.length && d.date > todayStr);
+  // a nail artist who starts on a set date (Booking settings → start date) shows only from that day
+  let startFrom = '';
+  try { const { data: bc } = await sb.from('ngd_site').select('value').eq('key', 'booking').maybeSingle(); startFrom = (bc && bc.value && bc.value.artist_from && bc.value.artist_from[artist.id]) || ''; } catch(_) {}
+  const days = (data||[]).map(d => ({ ...d, slots: (d.slots||[]).filter(x => (x.col ?? 0) >= 0 && colOf(x) >= 0) })).filter(d => d.slots.length && d.date > todayStr && (!startFrom || d.date >= startFrom));
   // a leave day with a booking on it stays a normal row
   const off = d => onLeave(d.date) && !d.slots.some(x => x.booked);
   if (!days.length) return alert('No days left to book this month.');
