@@ -4498,58 +4498,100 @@ async function bkInstagram(){
   const { data, error } = await sb.rpc('ngd_team_month', { p_artist: artist.id, p_month: first });
   if (error) return alert(error.message);
   try { await loadLeaves(); } catch(e){ return alert(e.message); }
-  const days = (data||[]).filter(d => (d.slots||[]).length);
+  const colOf = x => (x.col ?? x.group ?? 0);
+  const todayStr = todayISO();
+  // only days clients can still book (from tomorrow)
+  const days = (data||[]).map(d => ({ ...d, slots: (d.slots||[]).filter(x => colOf(x) >= 0) })).filter(d => d.slots.length && d.date > todayStr);
   // a leave day with a booking on it stays a normal row
   const off = d => onLeave(d.date) && !d.slots.some(x => x.booked);
-  if (!days.length) return alert('No schedule this month yet.');
-  try { await document.fonts.load('60px "Abhaya Libre"'); } catch(_) {}
-  const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  const F = n => `${n}px "Abhaya Libre", Georgia, serif`;
-  const spaced = (txt, x, y, size, gap) => { g.font = F(size); const w = [...txt].reduce((t,ch) => t + g.measureText(ch).width + gap, -gap); let cx = x - w/2; g.textAlign = 'left'; for (const ch of txt){ g.fillText(ch, cx, y); cx += g.measureText(ch).width + gap; } };
+  if (!days.length) return alert('No days left to book this month.');
+  try { await Promise.all(['300 100px Montserrat', '400 20px Montserrat', '500 20px Montserrat', '600 20px Montserrat'].map(f => document.fonts.load(f))); } catch(_) {}
   const isOwner = artist.role === 'Owner';
-  g.fillStyle = isOwner ? '#BEAA9C' : '#EBE2D8'; g.fillRect(0, 0, W, H);
-  // with a leave, those days take the space of one label; the white card shrinks to fit and everything is centred
-  const LV = 2.1, groups = days.filter((d, i) => off(d) && !(i && off(days[i-1]))).length, units = days.filter(d => !off(d)).length + groups * LV;
-  const rowMax = groups ? 98 : 88, rowFit = Math.min(rowMax, 1405 / (groups ? units : days.length)), cardH = groups ? Math.round(units * rowFit + 96) : 1515;
-  if (groups) g.translate(0, Math.round((1515 - cardH) / 2));
-  g.fillStyle = '#141414'; g.textBaseline = 'alphabetic';
-  spaced(`${MONTH_NAMES[BK_MONTH.m]} ${BK_MONTH.y}`, W/2, 182, 62, 19);
-  if (isOwner) spaced('By Natasya Gishelle', W/2, 262, 36, 11);
-  else { spaced(`By Team-${artist.name}`, W/2, 248, 32, 9); spaced(artist.role === 'Senior artist' ? '(Senior nail artist)' : '(Junior nail artist)', W/2, 288, 32, 9); }
-  const cx0 = 118, cy0 = 335, cw = 844, chh = cardH, r = 64;
-  g.fillStyle = isOwner ? '#F3EFEC' : '#FAF8F6'; g.beginPath(); g.moveTo(cx0+r, cy0); g.arcTo(cx0+cw, cy0, cx0+cw, cy0+chh, r); g.arcTo(cx0+cw, cy0+chh, cx0, cy0+chh, r); g.arcTo(cx0, cy0+chh, cx0, cy0, r); g.arcTo(cx0, cy0, cx0+cw, cy0, r); g.closePath(); g.fill();
-  const fmt = t => isOwner ? (t.endsWith(':00') ? t.slice(0,2) : t.replace(':','.')) : t.replace(':','.');
-  const colOf = x => (x.col ?? x.group ?? 0);
-  const cols = Math.max(...days.map(d => Math.max(d.cols||d.sessions||0, ...d.slots.map(x => colOf(x) + 1))));
-  const top = cy0 + (groups ? 44 : 50), rowH = rowFit;
-  const size = Math.max(22, Math.min(34, rowH * 0.42));
-  const dateX = cx0 + 88, colL = cx0 + 150, colR = cx0 + cw - 50, colW = (colR - colL) / cols;
-  const todayStr = todayISO();
-  g.fillStyle = '#141414';
-  let at = 0; // how many rows down we are
+  // Owner = white, team = cream · open sessions = cherry-red 3D buttons
+  const BG = isOwner ? '#FFFFFF' : '#FFF7EF', OFF = isOwner ? '#F4EEE8' : '#EFE6DC', RED = '#D21F3C', INK = '#141414', MUT = '#6b625b';
+  const S = 2, W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S; const g = cv.getContext('2d'); g.scale(S, S);
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  const font = (w, s) => `${w} ${s}px Montserrat, "Helvetica Neue", Arial, sans-serif`;
+  // text with letter spacing (works on every phone, unlike ctx.letterSpacing)
+  const txt = (t, x, y, f, track, align, color) => {
+    g.font = f; g.fillStyle = color || INK; g.textAlign = 'left'; g.textBaseline = 'middle'; t = String(t);
+    const w = [...t].reduce((a, ch) => a + g.measureText(ch).width + track, -track);
+    let cx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    for (const ch of t){ g.fillText(ch, cx, y); cx += g.measureText(ch).width + track; }
+    return w;
+  };
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const button = (x, y, w, h) => {
+    const r = h / 2;
+    g.save(); g.shadowColor = 'rgba(150,10,30,.32)'; g.shadowBlur = 14; g.shadowOffsetY = 6;
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#E8435C'); gr.addColorStop(1, '#B8162F');
+    g.fillStyle = gr; rr(x, y, w, h, r); g.fill(); g.restore();
+    g.save(); rr(x, y, w, h, r); g.clip();
+    const hi = g.createLinearGradient(0, y, 0, y + h * .55); hi.addColorStop(0, 'rgba(255,255,255,.38)'); hi.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = hi; rr(x + 3, y + 2, w - 6, h * .55, r * .9); g.fill();
+    g.strokeStyle = 'rgba(110,0,20,.35)'; g.lineWidth = 2; rr(x + .5, y + .5, w - 1, h - 1, r); g.stroke();
+    g.restore();
+  };
+  const L = 96, R = W - 96;
+  // header: left-aligned, one pop of red
+  const cols = Math.max(...days.map(d => Math.max(...d.slots.map(x => colOf(x) + 1))));
+  let total = 0;
+  const cell = (d, k) => {
+    const cand = d.slots.filter(x => colOf(x) === k); if (!cand.length) return null;
+    const avail = d.date > todayStr ? cand.filter(x => x.open && !x.booked) : [];
+    if (avail.length) return { open: true, t: avail.map(x => x.time.replace(':', '.')).join(' / ') };
+    const defs = cand.filter(x => x.default); return { open: false, t: (defs.length ? defs : cand).map(x => x.time.replace(':', '.')).join(' / ') };
+  };
+  days.forEach(d => { if (!off(d)) for (let k = 0; k < cols; k++){ const c = cell(d, k); if (c && c.open) total++; } });
+  txt(`${MONTH_NAMES[BK_MONTH.m].toUpperCase()} OPENINGS`, L, 300, font(500, 21), 8.8, 'left', RED);
+  g.font = font(300, 112); g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillText(total ? `${total} spot${total > 1 ? 's' : ''} left` : 'Fully booked', L - 4, 420);
+  txt(isOwner ? 'BY NATASYA GISHELLE' : `BY ${artist.name.toUpperCase()} · ${artist.role === 'Senior artist' ? 'SENIOR' : 'JUNIOR'} NAIL ARTIST`, L, 470, font(400, 19), 5.7, 'left', MUT);
+  // columns named by their time
+  const colName = k => {
+    const ts = days.flatMap(d => d.slots.filter(x => colOf(x) === k).map(x => x.time)).sort(); const t = ts[0] || '08:00', h = +t.slice(0, 2);
+    return h < 11 ? 'MORNING' : h < 15 ? 'MIDDAY' : `${h > 12 ? h - 12 : h}${t.slice(3) !== '00' ? '.' + t.slice(3) : ''} PM`;
+  };
+  const rowsN = days.filter((d, i) => !off(d) || !(i && off(days[i-1]))).length;
+  const gap = 12, dayW = 150, top0 = 610, avail = 1475 - top0 - 40, rowH = Math.min(58, (avail - gap * rowsN) / rowsN), step = rowH + gap;
+  const cW = (R - L - dayW - gap * cols) / cols, cx = k => L + dayW + gap + k * (cW + gap);
+  for (let k = 0; k < cols; k++) txt(colName(k), cx(k) + cW / 2, top0, font(600, 16), 3.8, 'center');
+  const pillFont = Math.max(14, Math.min(19, rowH * .33));
+  let y = top0 + 30;
   days.forEach((d, i) => {
     if (off(d)){
       if (i && off(days[i-1])) return;
       let n = 1; while (days[i+n] && off(days[i+n])) n++;
-      const a = new Date(d.date + 'T00:00:00').getDate(), b = new Date(days[i+n-1].date + 'T00:00:00').getDate(), mo = MONTH_NAMES[BK_MONTH.m], span = `${n > 1 ? a + ' – ' + b : a} ${mo}`;
-      const two = rowH >= 62, ph = two ? 128 : rowH * 1.3, pw = 690, mid = top + rowH * (at + LV / 2), X = W / 2; at += LV;
-      g.fillStyle = isOwner ? '#E2D8D0' : '#EBE2D8'; g.beginPath(); { const l = X - pw/2, tp = mid - ph/2, rr = two ? 36 : ph/2; g.moveTo(l+rr, tp); g.arcTo(l+pw, tp, l+pw, tp+ph, rr); g.arcTo(l+pw, tp+ph, l, tp+ph, rr); g.arcTo(l, tp+ph, l, tp, rr); g.arcTo(l, tp, l+pw, tp, rr); g.closePath(); } g.fill();
-      g.fillStyle = '#141414'; g.textAlign = 'center';
-      if (two){ g.font = F(42); g.fillText('On leave', X, mid - 4); g.font = F(30); g.fillText(span, X, mid + 38); } else { g.font = F(Math.min(size, 32)); g.fillText(`${span} · On leave`, X, mid + size * 0.3); }
-      return;
+      const a = new Date(d.date + 'T00:00:00').getDate(), b = new Date(days[i+n-1].date + 'T00:00:00').getDate();
+      g.fillStyle = OFF; rr(L, y, R - L, rowH, rowH / 2); g.fill();
+      txt(`On leave · ${n > 1 ? a + ' – ' + b : a} ${MONTH_NAMES[BK_MONTH.m].slice(0, 3)}`, (L + R) / 2, y + rowH / 2, font(500, pillFont), 2, 'center', MUT);
+      y += step; return;
     }
-    const y = top + rowH * at + rowH * 0.6; at++;
-    g.textAlign = 'center'; g.font = F(size); g.fillText(String(new Date(d.date + 'T00:00:00').getDate()), dateX, y);
+    const dt = new Date(d.date + 'T00:00:00');
+    g.strokeStyle = INK; g.lineWidth = 1.5; rr(L + .75, y + .75, dayW - 1.5, rowH - 1.5, rowH / 2); g.stroke();
+    g.font = font(500, pillFont * .8); const wd = ['SUN','MON','TUE','WED','THU','FRI','SAT'][dt.getDay()];
+    const w1 = [...wd].reduce((a, ch) => a + g.measureText(ch).width + 3, -3); g.font = font(400, pillFont * 1.42); const w2 = g.measureText(String(dt.getDate())).width;
+    const sx = L + dayW / 2 - (w1 + 12 + w2) / 2;
+    txt(wd, sx, y + rowH / 2, font(500, pillFont * .8), 3, 'left');
+    txt(dt.getDate(), sx + w1 + 12, y + rowH / 2 + 1, font(400, pillFont * 1.42), 0, 'left');
     for (let k = 0; k < cols; k++){
-      const cand = d.slots.filter(x => colOf(x) === k); if (!cand.length) continue;
-      const avail = cand.filter(x => x.open && !x.booked), taken = cand.filter(x => x.open && x.booked), defs = cand.filter(x => x.default);
-      const past = d.date < todayStr;
-      const show = (!past && avail.length) ? avail : taken.length ? taken : (defs.length ? defs : cand), struck = past || !avail.length;
-      const t = show.map(x => fmt(x.time)).join('/'), x = colL + colW * k + colW/2;
-      g.fillText(t, x, y);
-      if (struck){ const w = Math.min(colW - 10, g.measureText(t).width + 44); g.fillRect(x - w/2, y - size*0.3, w, 3.5); }
+      const c = cell(d, k); if (!c) continue; const x = cx(k);
+      if (c.open){ button(x, y, cW, rowH); txt(c.t, x + cW / 2, y + rowH / 2 + 1, font(600, pillFont), 1.5, 'center', '#fff'); }
+      else {
+        g.fillStyle = OFF; rr(x, y, cW, rowH, rowH / 2); g.fill();
+        const w = txt(c.t, x + cW / 2, y + rowH / 2, font(400, pillFont), 1.5, 'center', '#bdb3aa');
+        g.fillStyle = '#bdb3aa'; g.fillRect(x + cW / 2 - w / 2 - 4, y + rowH / 2 - .75, w + 8, 1.5);
+      }
     }
+    y += step;
   });
+  // legend
+  const ly = Math.max(y + 18, 1400);
+  button(L, ly, 50, 22); txt('Open', L + 64, ly + 11, font(400, 17), 2, 'left', MUT);
+  g.fillStyle = OFF; rr(L + 170, ly, 50, 22, 11); g.fill(); txt('Full', L + 234, ly + 11, font(400, 17), 2, 'left', MUT);
+  // logo, same spot as the price lists
+  const logo = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = WELCOME_LOGO; });
+  if (logo){ const lw = 100, lh = lw * logo.naturalHeight / logo.naturalWidth; g.drawImage(logo, W / 2 - lw / 2, 1690, lw, lh); }
   const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
   const name = `Jadwal_${isOwner ? 'NG' : artist.name}_${MONTH_NAMES[BK_MONTH.m]}_${BK_MONTH.y}.png`;
   const file = new File([blob], name, { type: 'image/png' });
