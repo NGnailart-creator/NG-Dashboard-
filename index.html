@@ -4548,12 +4548,13 @@ async function bkInstagram(){
   { let size = 104; g.font = font(300, size); while (size > 60 && [...month].reduce((a, ch) => a + g.measureText(ch).width + size * .22, 0) > R - L){ size -= 4; g.font = font(300, size); }
     txt(month, W / 2 + size * .11, 420, font(300, size), size * .22, 'center'); }
   txt(isOwner ? 'BY NG' : `BY ${artist.name.toUpperCase()} · ${artist.role === 'Senior artist' ? 'SENIOR' : 'JUNIOR'}`, W / 2 + 4, 505, font(400, 22), 8, 'center', INK);
-  { g.textBaseline = 'middle'; g.textAlign = 'left';
-    const num = total ? String(total) : '', tail = total ? ` spot${total > 1 ? 's' : ''} left` : 'Fully booked';
-    g.font = font(500, 40); const nw = g.measureText(num).width; g.font = font(300, 40); const tw = g.measureText(tail).width;
+  { // count in the same thin spaced capitals, number in cherry
+    const num = total ? String(total) : '', tail = total ? ` SPOT${total > 1 ? 'S' : ''} LEFT` : 'FULLY BOOKED';
+    const f1 = font(500, 30), f2 = font(300, 30), tr = 7;
+    g.font = f1; const nw = [...num].reduce((a, ch) => a + g.measureText(ch).width + tr, 0); g.font = f2; const tw = [...tail].reduce((a, ch) => a + g.measureText(ch).width + tr, -tr);
     const sx = W / 2 - (nw + tw) / 2;
-    g.fillStyle = RED; g.font = font(500, 40); g.fillText(num, sx, 575);
-    g.fillStyle = MUT; g.font = font(300, 40); g.fillText(tail, sx + nw, 575); }
+    if (num) txt(num, sx, 575, f1, tr, 'left', RED);
+    txt(tail, sx + nw, 575, f2, tr, 'left', INK); }
   // columns named by their time
   const colName = k => {
     const ts = days.flatMap(d => d.slots.filter(x => colOf(x) === k).map(x => x.time)).sort(); const t = ts[0] || '08:00', h = +t.slice(0, 2);
