@@ -5492,7 +5492,7 @@ document.getElementById('bellBtn').onclick = async () => {
     <div class="row" style="justify-content:space-between;"><div class="eyebrow">Notifications</div><span class="tap" data-close style="cursor:pointer; font-size:18px;">✕</span></div>
     ${NOTIFS.length ? NOTIFS.map(x => `<div ${NL_KINDS.test(x.kind || '') ? `class="tap" role="button" tabindex="0" data-nplate="${x.id}"` : ''} style="border-top:1px solid var(--hairline); padding:9px 0; ${NL_KINDS.test(x.kind || '') ? 'cursor:pointer; ' : ''}${x.read_at ? 'opacity:.6;' : ''}">
       <div style="font-size:12.5px; font-weight:${x.read_at ? 400 : 600};">${esc((x.data && x.data.i18n && (x.data.i18n[currentLang] || {}).title) || x.title)}</div>
-      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${npFor(x) ? `<div style="font-size:11px; font-weight:600; margin-top:3px;">${esc(npFor(x))}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter|presson)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
+      ${x.body && !(x.data && x.data.i18n) ? `<div style="font-size:11px; color:var(--muted); margin-top:2px; white-space:pre-line;">${esc(x.body)}</div>` : ''}${npFor(x) ? `<div style="font-size:11px; font-weight:600; margin-top:3px;">${esc(npFor(x))}</div>` : ''}${x.data && x.data.popup ? `<button class="pill tap" data-npopen="${x.id}" style="font-size:11px; margin:6px 0 2px;">${x.data.form && !x.data.answer ? npT('Isi sekarang', 'Fill in now') : npT('Buka lagi', 'Open again')}</button>` : ''}${/^(model_eval|daily_plan|checkin|team_letter|presson)/.test(x.kind || '') ? `<button class="pill tap" data-nproute="${esc(x.kind)}" data-npref="${esc(x.ref || '')}" style="font-size:11px; margin:6px 0 2px;">${npT('Buka', 'Open')} →</button>` : ''}${NL_KINDS.test(x.kind || '') ? `<span class="pill" style="display:inline-block; font-size:11px; margin:6px 0 2px;">${npT('Lihat', 'View')} →</span>` : ''}
       <div style="font-size:10px; color:var(--muted); margin-top:2px;">${new Date(x.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join('') : '<div style="font-size:12px; color:var(--muted); padding:10px 0;">No notifications yet.</div>'}
     ${NOTIFS.some(x => x.kind === 'trend_want') ? `<button class="btn-primary tap" data-gochat style="width:100%; margin-top:10px;">Open client chat</button>` : ''}
     ${NOTIFS.some(x => /^(booking|waitlist)/.test(x.kind)) ? `<button class="btn-primary tap" data-gobook style="width:100%; margin-top:10px;">Open booking requests</button>` : ''}</div>`;
@@ -6362,7 +6362,7 @@ document.addEventListener('click', async e => {
     const k = rt.dataset.nproute;
     if (k === 'model_eval') return ngHub('eval');
     if (/^daily_plan/.test(k)) return ngHub('plan');
-    if (/^presson/.test(k)) { PO_SEL = null; await poLoad(); return poPop(); }
+    if (/^presson/.test(k)) { PO_SEL = rt.dataset.npref || null; PO_CHAT = k === 'presson_msg' || k === 'presson_new'; await poLoad(); return poPop(); }
     const nb = document.querySelector('.navbtn[data-key="review"]'); if (nb) nb.click();
   }
 });
@@ -6663,7 +6663,7 @@ document.addEventListener('click', async e => {
 });
 
 // ----- Press-on orders (artist, Falah, owner) -----
-let PO = null, PO_SEL = null, PO_URLS = {};
+let PO = null, PO_SEL = null, PO_URLS = {}, PO_CHAT = false, PO_TICK = null;
 const PO_ST = ['new','confirmed','in_progress','done','sent','cancelled'];
 const poStName = s => ({ new: ct('Baru', 'New'), confirmed: ct('Dikonfirmasi', 'Confirmed'), in_progress: ct('Sedang dibuat', 'In progress'), done: ct('Selesai', 'Done'), sent: ct('Dikirim', 'Sent'), cancelled: ct('Batal', 'Cancelled') })[s] || s;
 const poDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
@@ -6694,6 +6694,8 @@ function poPop(){
   ov.innerHTML = '<div id="poIn" style="background:var(--bg,#fff); width:100%; max-width:560px; border-radius:20px 20px 0 0; padding:18px 16px 28px; height:90vh; overflow:auto;"></div>';
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-pox]')) ov.remove(); });
   document.body.appendChild(ov); poDraw();
+  // keep the chat fresh while the sheet is open
+  clearInterval(PO_TICK); PO_TICK = setInterval(() => { if (!document.getElementById('poPop')) return clearInterval(PO_TICK); if (!document.activeElement || document.activeElement.id !== 'poMsg') poLoad(); }, 20000);
 }
 async function poUrl(path){
   if (!path) return null; if (PO_URLS[path]) return PO_URLS[path];
@@ -6701,7 +6703,8 @@ async function poUrl(path){
   return (PO_URLS[path] = data && data.signedUrl);
 }
 function poDraw(){
-  const el = document.getElementById('poIn'); if (!el || !PO) return;
+  const el = document.getElementById('poIn'); if (!el || !PO) return; const keepTop = el.scrollTop, keepSel = el.dataset.sel; el.dataset.sel = PO_SEL || '';
+  requestAnimationFrame(() => { if (keepSel === (PO_SEL || '')) el.scrollTop = keepTop; });
   const o = PO_SEL && PO.find(x => x.id === PO_SEL);
   const top = `<div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px;"><div class="eyebrow">💅 ${ct('Order press-on', 'Press-on orders')}</div><button class="pill tap" ${o ? 'data-poback' : 'data-pox'}>${o ? '← ' + ct('Daftar', 'List') : '✕'}</button></div>`;
   if (!o) {
@@ -6738,9 +6741,10 @@ function poDraw(){
       ${o.dp_proof ? `<div class="row" style="gap:8px; margin-top:8px; align-items:center;"><a data-poimg="${esc(o.dp_proof)}" target="_blank" rel="noopener" style="flex:none; width:72px; height:72px; background:var(--hairline); border-radius:8px; overflow:hidden; display:block;"></a><div style="font-size:12px;">${ct('Bukti DP', 'DP proof')}</div></div>` : ''}`}
     <div class="eyebrow" style="margin-top:14px;">💬 ${ct('Chat dengan klien', 'Chat with the client')}</div>
     <div style="display:flex; flex-direction:column; gap:6px; margin:6px 0;">${(o.msgs || []).map(m => `<div style="max-width:82%; padding:7px 10px; border-radius:12px; font-size:12.5px; ${m.me ? 'background:var(--hairline); align-self:flex-start;' : 'background:#111; color:#fff; align-self:flex-end;'}"><div style="font-size:9.5px; opacity:.7;">${esc(m.who || '')} · ${new Date(m.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>${esc(m.body)}</div>`).join('') || `<div style="font-size:11.5px; color:var(--muted);">${ct('Belum ada pesan.', 'No messages yet.')}</div>`}</div>
-    <div class="row" style="gap:6px;"><input id="poMsg" placeholder="${ct('Tulis pesan untuk klien…', 'Write to the client…')}" style="flex:1; padding:10px; border:1px solid var(--hairline); border-radius:10px; font:inherit;"><button class="btn-primary tap" data-pomsg style="padding:10px 14px; font-size:12px;">${ct('Kirim', 'Send')}</button></div>
+    <div class="row" style="gap:6px;"><input id="poMsg" placeholder="${ct('Tulis pesan untuk klien…', 'Write to the client…')}" style="flex:1; padding:10px; border:1px solid var(--hairline); border-radius:10px; font:inherit;"><button class="btn-primary tap" data-pomsg style="padding:10px 14px; font-size:12px;">${ct('Kirim', 'Send')}</button></div>${o.client_id ? `<div style="font-size:10.5px; color:var(--muted); margin-top:6px;">${ct('Klien punya akun: balasanmu muncul sebagai pop-up di website-nya.', 'Client has an account: your reply pops up on their website.')}</div>` : (() => { const link = `https://ngnailart-creator.github.io/NG-Studio/presson.html?tab=track&code=${encodeURIComponent(o.code)}&ig=${encodeURIComponent(o.instagram)}&chat=1`, txt = `Halo kak ${o.name}, ada pesan baru untuk order press-on ${o.code}. Cek di sini ya: ${link}`; return `<div style="font-size:10.5px; color:var(--muted); margin-top:6px; line-height:1.5;">${ct('Klien belum punya akun: dia lihat pesan saat buka halaman ordernya. Kabari juga:', 'Client has no account: they see it when they open their order page. Let them know:')}</div><div class="row" style="gap:6px; margin-top:6px;"><a class="pill tap" href="https://wa.me/${esc(String(o.whatsapp).replace(/^0/, '62'))}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" style="font-size:11px; text-decoration:none;">WhatsApp</a><a class="pill tap" href="https://ig.me/m/${encodeURIComponent(o.instagram)}" target="_blank" rel="noopener" style="font-size:11px; text-decoration:none;">Instagram DM</a><button class="pill tap" data-pocopy="${esc(txt)}" style="font-size:11px;">${ct('Salin pesan', 'Copy message')}</button></div>`; })()}
     <div class="eyebrow" style="margin-top:14px;">🕘 ${ct('Riwayat', 'History')}</div>
     <div style="font-size:11.5px; color:var(--muted);">${(o.history || []).slice().reverse().map(h => `<div style="padding:4px 0; border-top:1px dashed var(--hairline);">${new Date(h.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(h.by || '')} · ${esc(h.what)}</div>`).join('')}</div>`;
+  if (PO_CHAT) { PO_CHAT = false; setTimeout(() => { const c = document.getElementById('poMsg'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); }
   el.querySelectorAll('[data-poimg]').forEach(async a => { const u = await poUrl(a.dataset.poimg); if (u) { a.href = u; a.insertAdjacentHTML('afterbegin', `<img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`); } });
 }
 // photos: coin + reference photos go 5 days after done/sent; DP proofs from the 15th of the next month
@@ -6759,6 +6763,7 @@ async function poCleanup(){
 }
 document.addEventListener('click', async e => {
   if (e.target.closest('[data-poopen]')) { PO_SEL = null; await poLoad(); return poPop(); }
+  const cp = e.target.closest('[data-pocopy]'); if (cp) { try { await navigator.clipboard.writeText(cp.dataset.pocopy); cp.textContent = ct('Tersalin ✓', 'Copied ✓'); } catch(_) {} return; }
   const s = e.target.closest('[data-posel]'); if (s) { PO_SEL = s.dataset.posel; return poDraw(); }
   if (e.target.closest('[data-poback]')) { PO_SEL = null; return poDraw(); }
   const st = e.target.closest('[data-post]'); if (st && PO_SEL) {
@@ -6771,7 +6776,7 @@ document.addEventListener('click', async e => {
   }
   if (e.target.closest('[data-pomsg]') && PO_SEL) {
     const inp = document.getElementById('poMsg'), v = inp.value.trim(); if (!v) return;
-    const { error } = await sb.rpc('ngd_presson_team_msg', { p_id: PO_SEL, p_body: v }); if (error) return alert(error.message); inp.value = ''; return poLoad();
+    const { error } = await sb.rpc('ngd_presson_team_msg', { p_id: PO_SEL, p_body: v }); if (error) return alert(error.message); inp.value = ''; PO_CHAT = true; return poLoad();
   }
 });
 if (['Owner','Admin','Senior artist','Junior artist'].includes(currentUser.role)) { setTimeout(poLoad, 1600); setInterval(poLoad, 120000); }
