@@ -6626,12 +6626,11 @@ function poHome(){
   const home = document.getElementById('page-home'); if (!home || !PO) return;
   let card = document.getElementById('poCard');
   const open = PO.filter(o => !['sent','cancelled'].includes(o.status));
-  if (!open.length) { card && card.remove(); return; }
   if (!card) { const a = document.getElementById('hubCard') || document.getElementById('ciCard'); (a || home.firstElementChild).insertAdjacentHTML(a ? 'afterend' : 'beforebegin', '<div class="card" id="poCard"></div>'); card = document.getElementById('poCard'); }
   const fresh = open.filter(o => o.status === 'new').length;
   const next = open.filter(o => ['new','confirmed','in_progress'].includes(o.status)).sort((a, b) => String(a.make_date).localeCompare(String(b.make_date)))[0];
   card.innerHTML = `<div class="eyebrow">💅 ${ct('Order press-on', 'Press-on orders')}</div>
-    <div style="font-size:12.5px; margin-top:6px;">${ct(`${open.length} aktif`, `${open.length} active`)}${fresh ? ` · <b>${ct(`${fresh} baru`, `${fresh} new`)}</b>` : ''}${next ? `<div style="font-size:11px; color:var(--muted);">${ct('Berikutnya', 'Next')}: ${esc(next.code)} · ${ct('buat', 'make')} ${poDate(next.make_date)} · ${ct('siap', 'due')} ${poDate(next.due_date)}</div>` : ''}</div>
+    <div style="font-size:12.5px; margin-top:6px;">${!open.length ? `<span style="color:var(--muted);">${ct('Belum ada order aktif. Order baru dari website masuk ke sini.', 'No active orders yet. New orders from the website land here.')}</span>` : ''}${open.length ? ct(`${open.length} aktif`, `${open.length} active`) : ''}${fresh ? ` · <b>${ct(`${fresh} baru`, `${fresh} new`)}</b>` : ''}${next ? `<div style="font-size:11px; color:var(--muted);">${ct('Berikutnya', 'Next')}: ${esc(next.code)} · ${ct('buat', 'make')} ${poDate(next.make_date)} · ${ct('siap', 'due')} ${poDate(next.due_date)}</div>` : ''}</div>
     <button class="btn-primary tap" data-poopen style="width:100%; margin-top:10px; padding:11px; font-size:12px;">${ct('Buka order press-on', 'Open press-on orders')}</button>`;
 }
 function poPop(){
